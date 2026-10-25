@@ -186,8 +186,10 @@ internal class TabSystem : Window
                             var hovered = false;
                             var buttonCurPos = ImGui.GetCursorPos();
                             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 0f);
+                            var closedTab = false;
                             if(ImGuiEx.SmallIconButton(FontAwesomeIcon.Times))
                             {
+                                closedTab = true;
                                 w.IsOpen = false;
                                 if(SelectedWindowforVerticalTabs == w)
                                 {
@@ -200,9 +202,12 @@ internal class TabSystem : Window
                             ImGui.SetCursorPos(storeCurPos);
 
                             var channelName = w.MessageHistory.HistoryPlayer.GetChannelName(!C.TabsNoWorld);
-                            if(ImGui.Selectable(channelName))
+                            if(ImGui.Selectable(channelName) && !closedTab)
                             {
                                 SelectedWindowforVerticalTabs = w;
+                                // The input is drawn later in this same frame, so focus now.
+                                // Horizontal tabs wait a frame because their page is not drawn yet.
+                                w.MessageHistory.SetFocusThisFrame();
                             }
                             Associate(w);
                             ImGuiEx.Tooltip(channelName);

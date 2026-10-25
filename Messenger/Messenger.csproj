@@ -2,7 +2,9 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
         <Authors>NightmareXIV</Authors>
-        <Version>1.5.0.21</Version>
+        <Version>1.5.0.2110</Version>
+        <AssemblyName>MessengerVierAIfied</AssemblyName>
+        <RootNamespace>Messenger</RootNamespace>
         <Configurations>Debug;Release</Configurations>
     </PropertyGroup>
 
@@ -25,6 +27,7 @@
         <PackageReference Include="ECommons" Version="3.2.0.19" />
         <PackageReference Include="SharpDX.Direct2D1" Version="4.2.0" />
         <PackageReference Include="SixLabors.ImageSharp" Version="3.1.7" />
+        <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" /><!-- VierAIfied spell checker -->
     </ItemGroup>
 
     <ItemGroup>
@@ -43,13 +46,21 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Update="$(MSBuildProjectName).json">
+        <None Update="$(AssemblyName).json">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="images\**">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
     </ItemGroup>
+    <ItemGroup><!-- VierAIfied spell checker dictionaries -->
+        <EmbeddedResource Include="VierAIfied\Dictionaries\en_US.dic" LogicalName="VierAIfied.en_US.dic" />
+        <EmbeddedResource Include="VierAIfied\Dictionaries\en_US.aff" LogicalName="VierAIfied.en_US.aff" />
+        <EmbeddedResource Include="VierAIfied\Dictionaries\ffxiv-words.txt" LogicalName="VierAIfied.ffxiv-words.txt" />
+        <None Update="VierAIfied\Dictionaries\en_US-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="VierAIfied\Dictionaries\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 
     <ItemGroup>
         <Folder Include="images\" />

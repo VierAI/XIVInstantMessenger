@@ -20,6 +20,7 @@ public partial class MessageHistory
     internal bool IsEngagement => HistoryPlayer.HomeWorld == Utils.EngagementID;
 
     internal void SetFocusAtNextFrame() => SetFocus = ImGui.GetFrameCount() + 1;
+    internal void SetFocusThisFrame() => SetFocus = ImGui.GetFrameCount();
     internal void UnsetFocus() => SetFocus = null;
     internal bool ShouldSetFocus() => SetFocus != null && ImGui.GetFrameCount() >= SetFocus;
 

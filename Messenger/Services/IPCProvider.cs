@@ -5,7 +5,7 @@ public class IPCProvider
 {
     private IPCProvider()
     {
-        EzIPC.Init(this);
+        EzIPC.Init(this, VierAIfiedMigration.OfficialInternalName); // keep the official "Messenger." IPC labels
     }
 
     [EzIPC]

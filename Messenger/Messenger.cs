@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using ECommons.Automation;
 using ECommons.Configuration;
 using ECommons.Events;
@@ -47,6 +47,8 @@ public unsafe class Messenger : IDalamudPlugin
     {
         P = this;
         ECommonsMain.Init(pi, this);
+        // Import the official XIM settings on first start.
+        VierAIfiedMigration.ImportOfficialSettings(pi, msg => ECommons.Logging.PluginLog.Information(msg));
         PatreonBanner.IsOfficialPlugin = () => true;
         new TickScheduler(delegate
         {
@@ -60,6 +62,7 @@ public unsafe class Messenger : IDalamudPlugin
             WindowSystemMain.AddWindow(GuiSettings);
             Svc.PluginInterface.UiBuilder.Draw += WindowSystemMain.Draw;
             Svc.PluginInterface.UiBuilder.OpenConfigUi += delegate { GuiSettings.IsOpen = true; };
+            Svc.PluginInterface.UiBuilder.OpenMainUi += OpenMainUi;
             Svc.Commands.AddHandler("/xim", new(OnCommand)
             {
                 HelpMessage = "open main control window\n/xim h|hide → temporarily hide/show all message windows\n/xim c|close → close all active windows and reset cascading positions\n/xim <partial player name> - attempt to open chat history with specified player",
@@ -134,6 +137,7 @@ public unsafe class Messenger : IDalamudPlugin
 
     public void Dispose()
     {
+        Svc.PluginInterface.UiBuilder.OpenMainUi -= OpenMainUi;
         Svc.PluginInterface.UiBuilder.Draw -= WindowSystemMain.Draw;
         Svc.PluginInterface.UiBuilder.Draw -= WindowSystemChat.Draw;
         Svc.Commands.RemoveHandler("/msg");
@@ -223,6 +227,8 @@ public unsafe class Messenger : IDalamudPlugin
         }
     }
 
+    private void OpenMainUi() => GuiSettings.IsOpen = true;
+
     private void OnCommand(string cmd, string args)
     {
         if(args == "")
@@ -260,6 +266,10 @@ public unsafe class Messenger : IDalamudPlugin
 
     private void Tick(object framework)
     {
+        // Same text-ahead-of-keys bypass as ChatTwo.
+        VierAIfied.InputQueue.PassTextAheadOfKeyEdges(PluginLog.Warning);
+        VierAIfiedShared.SpellChecker.Init(Svc.PluginInterface.ConfigDirectory.FullName, msg => PluginLog.Information(msg), () => S.MessageProcessor.Chats.Keys.Select(x => x.Name).Concat(Svc.Objects.Where(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Pc).Select(o => o.Name.ToString())).ToList()); // VierAIfied: spell checker (VierAIfied/SpellCheck.cs)
+
         if(C.EnableKey)
         {
             if((ImGuiEx.IsKeyPressed((int)C.Key, false) || Svc.KeyState.GetRawValue(C.Key) != 0)

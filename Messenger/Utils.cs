@@ -792,7 +792,7 @@ internal static unsafe partial class Utils
 
     public static string GetLogStorageFolder()
     {
-        var baseFolder = C.LogStorageFolder.IsNullOrEmpty() ? Svc.PluginInterface.GetPluginConfigDirectory() : C.LogStorageFolder;
+        var baseFolder = C.LogStorageFolder.IsNullOrEmpty() ? VierAIfiedMigration.OfficialConfigDirectory(Svc.PluginInterface) : C.LogStorageFolder;
         if(C.SplitLogging && P.CurrentPlayer != null && !C.SplitBlacklist.Contains(P.CurrentPlayer))
         {
             baseFolder = Path.Combine(baseFolder, P.CurrentPlayer);

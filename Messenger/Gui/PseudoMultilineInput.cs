@@ -1,4 +1,4 @@
-﻿using Dalamud.Memory;
+using Dalamud.Memory;
 using ECommons.Interop;
 using ECommons.Throttlers;
 using Messenger.Services.EmojiLoaderService;
@@ -30,6 +30,11 @@ public unsafe partial class PseudoMultilineInput
     private int CursorLock = -1;
     private Vector2 MouseEmojiLock = Vector2.Zero;
     private int StoredCursorPos = 0;
+    private bool EmojiPopupOpen = false;
+    private readonly VierAIfied.TabCompletion Tab = new(); // slash command Tab completion (VierAIfied/TabCompletion.cs)
+    private readonly VierAIfied.HistoryNavigator History = new(); // Up/Down recall of sent messages (VierAIfied/InputHistory.cs)
+    private readonly VierAIfiedShared.SpellCheckBox Spell = new(); // spell checker (VierAIfied/SpellCheck*.cs)
+    private int SpellCursor = -1;
 
     private int MaxLines => C.PMLMaxLines;
     public bool IsMultiline => C.PMLEnable;
@@ -72,10 +77,15 @@ public unsafe partial class PseudoMultilineInput
         {
             Text = Text.Replace("\n", " ");
         }
+        if(Spell.TakeReplacement(ref Text, out var spellCursor)) SetFocusAt = spellCursor; // VierAIfied: picked spelling suggestion
         var width = Width ?? ImGui.GetContentRegionAvail().X;
         ImGui.SetNextItemWidth(width);
-        var ret = ImGui.InputText($"##{Label}", ref Text, MaxLength, ImGuiInputTextFlags.EnterReturnsTrue);
+        var ret = ImGui.InputText($"##{Label}", ref Text, MaxLength, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.CallbackCompletion | ImGuiInputTextFlags.CallbackHistory | ImGuiInputTextFlags.CallbackAlways, SinglelineCallback);
+        if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
+        Spell.AfterInput(Text, C.VierAISpellCheck, false, $"##{Label}", IsInputActive ? SpellCursor : -1);
+        Spell.DrawPopup();
+        Tab.AfterInput(IsInputActive, VierAIfied.TabCompletion.FirstWord(Text));
         if(ret)
         {
             EnterPress = ImGui.GetFrameCount();
@@ -86,24 +96,54 @@ public unsafe partial class PseudoMultilineInput
     {
         FrameCharsProcessed = 0;
         EnterPress = null;
+        if(Spell.TakeReplacement(ref Text, out var spellCursor)) SetFocusAt = spellCursor; // VierAIfied: picked spelling suggestion
         var width = Width ?? ImGui.GetContentRegionAvail().X;
         TextWidth = width - ImGui.GetStyle().FramePadding.X * 2;
         var newlines = Text.Split("\n").Length;
         var cnt = Math.Max(1, Math.Min(newlines, MaxLines));
         var lheight = ImGui.CalcTextSize("A").Y;
-        ImGui.InputTextMultiline($"##{Label}", ref Text, MaxLength, new(width, lheight * cnt + ImGui.GetStyle().FramePadding.X * 2), ImGuiInputTextFlags.NoHorizontalScroll | ImGuiInputTextFlags.CallbackAlways | ImGuiInputTextFlags.CallbackCharFilter | ImGuiInputTextFlags.NoUndoRedo, Callback);
+        ImGui.InputTextMultiline($"##{Label}", ref Text, MaxLength, new(width, lheight * cnt + ImGui.GetStyle().FramePadding.X * 2), ImGuiInputTextFlags.NoHorizontalScroll | ImGuiInputTextFlags.CallbackAlways | ImGuiInputTextFlags.CallbackCharFilter | ImGuiInputTextFlags.NoUndoRedo | ImGuiInputTextFlags.CallbackCompletion, Callback);
         if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
+        Spell.AfterInput(Text, C.VierAISpellCheck, true, $"##{Label}", IsInputActive ? SpellCursor : -1); // VierAIfied
+        Tab.AfterInput(IsInputActive, VierAIfied.TabCompletion.FirstWord(Text));
         DrawEmojiPopup();
+        Spell.DrawPopup();
+    }
+
+    private int SinglelineCallback(ref ImGuiInputTextCallbackData dataPtr)
+    {
+        fixed(ImGuiInputTextCallbackData* data = &dataPtr)
+        {
+            if(data->EventFlag == ImGuiInputTextFlags.CallbackHistory) return History.OnHistory(data);
+            if(data->EventFlag == ImGuiInputTextFlags.CallbackAlways) // VierAIfied: cursor after a spelling fix or emoji insert
+            {
+                if(SetFocusAt > -1)
+                {
+                    if(SetFocusAt <= data->BufTextLen)
+                    {
+                        data->CursorPos = SetFocusAt;
+                        data->SelectionStart = data->SelectionEnd = SetFocusAt;
+                    }
+                    SetFocusAt = -1;
+                }
+                SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos);
+                return 0;
+            }
+            return data->EventFlag == ImGuiInputTextFlags.CallbackCompletion ? Tab.OnCompletion(data) : 0;
+        }
     }
 
     private int Callback(ref ImGuiInputTextCallbackData dataPtr)
     {
         fixed(ImGuiInputTextCallbackData* data = &dataPtr)
         {
+            if(data->EventFlag == ImGuiInputTextFlags.CallbackCompletion) return Tab.OnCompletion(data);
             if(C.EnableEmojiPicker)
             {
-                if(ImGui.IsKeyDown(ImGuiKey.UpArrow) || ImGui.IsKeyDown(ImGuiKey.DownArrow))
+                // Up/Down only belong to the emoji list while its popup is open. Locking the cursor otherwise
+                // stops them moving between wrapped lines.
+                if(EmojiPopupOpen && (ImGui.IsKeyDown(ImGuiKey.UpArrow) || ImGui.IsKeyDown(ImGuiKey.DownArrow)))
                 {
                     data->CursorPos = StoredCursorPos;
                     EmojiKeyboardSelecting = true;
@@ -128,15 +168,15 @@ public unsafe partial class PseudoMultilineInput
             if(data->EventFlag == ImGuiInputTextFlags.CallbackCharFilter)
             {
                 FrameCharsProcessed++;
-                if(FrameCharsProcessed > 1) EnterPress = null;
+                // The widget injects Enter after the characters already queued this
+                // frame, so a newline still sends when it is not the first event.
                 if(data->EventChar == '\n')
                 {
-                    if(FrameCharsProcessed == 1)
-                    {
-                        EnterPress = ImGui.GetFrameCount();
-                        return 1;
-                    }
+                    EnterPress = ImGui.GetFrameCount();
+                    return 1;
                 }
+
+                if(FrameCharsProcessed > 1) EnterPress = null;
                 return 0;
             }
             if(data->EventFlag == ImGuiInputTextFlags.CallbackAlways)
@@ -146,9 +186,11 @@ public unsafe partial class PseudoMultilineInput
                     if(SetFocusAt <= data->BufTextLen)
                     {
                         data->CursorPos = SetFocusAt;
+                        data->SelectionStart = data->SelectionEnd = SetFocusAt; // VierAIfied: no leftover select-all
                     }
                     SetFocusAt = -1;
                 }
+                SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos); // VierAIfied
                 if(DoCursorLock)
                 {
                     if(CursorLock != -1 && GenericHelpers.IsAnyKeyPressed([LimitedKeys.Up, LimitedKeys.Down]))
@@ -205,6 +247,7 @@ public unsafe partial class PseudoMultilineInput
                     }
                 }
 
+                if(!EmojiPopupOpen) History.OnAlways(data); // VierAIfied: Up/Down history on the top/bottom line
 
                 var space = ImGui.CalcTextSize(" ").X;
                 var numNewlines = 0;
@@ -258,6 +301,7 @@ public unsafe partial class PseudoMultilineInput
     private void DrawEmojiPopup()
     {
         DoCursorLock = false;
+        EmojiPopupOpen = ImGui.IsPopupOpen("XIMEmojiSelect");
         var emojiSize = 32f;
         if(IsInputActive)
         {

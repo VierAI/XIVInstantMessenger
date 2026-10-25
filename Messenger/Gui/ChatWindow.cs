@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using ECommons.Automation;
@@ -709,6 +709,7 @@ public unsafe class ChatWindow : Window
                         ret = true;
                     }
                     if(C.UseAutoSave) Utils.AutoSaveMessage(this, true);
+                    VierAIfied.InputHistory.Add(trimmed); // VierAIfied: Up/Down recall
                     Input.SinglelineText = isSplit ? remainder : "";
                     if(isSplit) EzThrottler.Throttle("SendMessage", C.IntervalBetweenSends, true);
                 }
@@ -720,6 +721,7 @@ public unsafe class ChatWindow : Window
                     {
                         ret = true;
                         if(C.UseAutoSave) Utils.AutoSaveMessage(this, true);
+                        VierAIfied.InputHistory.Add(trimmed); // VierAIfied: Up/Down recall
                         Input.SinglelineText = isSplit ? remainder : "";
                         if(isSplit) EzThrottler.Throttle("SendMessage", C.IntervalBetweenSends, true);
                     }
