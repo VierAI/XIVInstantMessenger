@@ -1,7 +1,8 @@
 // VierAI-fied fork support (AI generated code).
 // Tab completion for slash commands in the message input (game text commands and emotes such as /balldance,
 // their aliases, and commands registered by other plugins). Completions are inserted as plain text.
-// Tab completes the first word; pressing Tab again cycles through the other matches. A small list of the
+// Other words complete from the game's auto-translate dictionary as arrow-wrapped phrases.
+// Tab completes the word; pressing Tab again cycles through the other matches. A small list of the
 // candidates is shown above the input while cycling.
 using System.Globalization;
 using System.Numerics;
@@ -20,44 +21,55 @@ internal sealed unsafe class TabCompletion
 
     private List<string> Matches = [];
     private int Index = -1;
+    private Vector2 HintSize; // last drawn size of the candidate list, used to keep it on screen
     private string Inserted = "";
 
+    private bool PhraseMode;
+    private int InsertStart;
+    private string Snapshot = "";
+
     // Called from the input's ImGui callback when Tab is pressed (ImGuiInputTextFlags.CallbackCompletion).
+    // A slash command in the first word completes from the command list; any other word before the caret
+    // completes from the game's auto-translate dictionary (VierAIfied/AutoTranslateWords.cs).
     internal int OnCompletion(ImGuiInputTextCallbackData* data)
     {
         try
         {
             var cursor = data->CursorPos;
-            // Only the first word of the message can be a command.
-            for(var i = 0; i < cursor; i++)
-            {
-                if(data->Buf[i] == (byte)' ' || data->Buf[i] == (byte)'\n')
-                {
-                    Reset();
-                    return 0;
-                }
-            }
+            var full = Normalize(Encoding.UTF8.GetString(data->Buf, data->BufTextLen));
 
-            var token = Encoding.UTF8.GetString(data->Buf, cursor);
-            if(!token.StartsWith('/'))
+            // Tab again right after a completion: cycle to the next match in place.
+            if(Index >= 0 && Matches.Count > 0 && full == Snapshot && cursor == InsertStart + Encoding.UTF8.GetByteCount(Inserted))
             {
-                Reset();
+                Index = (Index + 1) % Matches.Count;
+                Replace(data, InsertStart, cursor, Matches[Index]);
                 return 0;
             }
 
-            if(Index < 0 || !token.Equals(Inserted, StringComparison.Ordinal))
+            Reset();
+            var white = cursor - 1;
+            while(white >= 0 && data->Buf[white] != (byte)' ' && data->Buf[white] != (byte)'\n') white--;
+            var start = white + 1;
+            var token = Encoding.UTF8.GetString(data->Buf + start, cursor - start);
+
+            if(start == 0 && token.StartsWith('/'))
             {
+                PhraseMode = false;
                 Matches = Find(token);
-                Index = -1;
+            }
+            else
+            {
+                if(token.Length == 0 || token.IndexOf(AutoTranslateWords.Close) >= 0 || token.IndexOf(AutoTranslateWords.Open) >= 0)
+                    return 0;
+                PhraseMode = true;
+                Matches = AutoTranslateWords.Matching(token).Select(AutoTranslateWords.Insertion).ToList();
             }
 
             if(Matches.Count == 0)
                 return 0;
 
-            Index = (Index + 1) % Matches.Count;
-            Inserted = Matches[Index];
-            data->DeleteChars(0, cursor);
-            data->InsertChars(0, Inserted);
+            Index = 0;
+            Replace(data, start, cursor, Matches[0]);
         }
         catch(Exception ex)
         {
@@ -66,37 +78,55 @@ internal sealed unsafe class TabCompletion
         return 0;
     }
 
+    private void Replace(ImGuiInputTextCallbackData* data, int start, int end, string text)
+    {
+        data->DeleteChars(start, end - start);
+        data->InsertChars(start, text);
+        InsertStart = start;
+        Inserted = text;
+        Snapshot = Normalize(Encoding.UTF8.GetString(data->Buf, data->BufTextLen));
+    }
+
+    private static string Normalize(string s) => s.Replace('\n', ' ');
+
     internal void Reset()
     {
         Matches.Clear();
         Index = -1;
         Inserted = "";
+        Snapshot = "";
     }
 
-    // Call right after the input widget was drawn.
-    internal void AfterInput(bool inputActive, string currentFirstWord)
+    // Call right after the input widget was drawn, with the whole input text.
+    internal void AfterInput(bool inputActive, string text)
     {
-        if(!inputActive || Index < 0 || Matches.Count < 2 || !currentFirstWord.Equals(Inserted, StringComparison.Ordinal))
+        if(Index < 0)
+            return;
+        if(Normalize(text) != Snapshot)
         {
-            if(Index >= 0 && !currentFirstWord.Equals(Inserted, StringComparison.Ordinal)) Reset();
+            Reset();
             return;
         }
+        if(!inputActive || Matches.Count < 2)
+            return;
 
-        var min = ImGui.GetItemRectMin();
-        ImGui.SetNextWindowPos(new Vector2(min.X, min.Y - 4f), ImGuiCond.Always, new Vector2(0f, 1f));
+        // Above the input by default; below when there is no room above; kept on screen both ways.
+        ImGui.SetNextWindowPos(VierAIfiedShared.SpellCheckBox.PlaceNear(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), HintSize, 4f, preferAbove: true), ImGuiCond.Always);
         ImGui.BeginTooltip();
         {
             var first = Math.Clamp(Index - MaxHint / 2, 0, Math.Max(0, Matches.Count - MaxHint));
             var last = Math.Min(Matches.Count, first + MaxHint);
             for(var i = first; i < last; i++)
             {
+                var label = PhraseMode ? Matches[i].Trim(AutoTranslateWords.Open, AutoTranslateWords.Close) : Matches[i];
                 if(i == Index)
-                    ImGui.TextColored(ImGuiColors.ParsedGold, Matches[i]);
+                    ImGui.TextColored(ImGuiColors.ParsedGold, label);
                 else
-                    ImGui.TextUnformatted(Matches[i]);
+                    ImGui.TextUnformatted(label);
             }
             if(last < Matches.Count)
                 ImGui.TextDisabled($"... {Matches.Count - last} more (Tab)");
+            HintSize = ImGui.GetWindowSize();
             ImGui.EndTooltip();
         }
     }
@@ -205,4 +235,4 @@ internal sealed unsafe class TabCompletion
         }
         return null;
     }
-}
+}

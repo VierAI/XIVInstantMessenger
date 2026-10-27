@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Messenger.Services.MessageParsingService.Segments;
 using System.Text.RegularExpressions;
@@ -11,8 +11,16 @@ public partial class ParsedMessage
     public ParsedMessage(SeString message)
     {
         List<ISegment> segments = [];
+        object currentLink = null; // VierAIfied: clickable links
         foreach(var payload in message.Payloads)
         {
+            if(global::Messenger.VierAIfied.ChatLinks.IsLinkPayload(payload)) { currentLink = payload; continue; }
+            if(global::Messenger.VierAIfied.ChatLinks.IsLinkTerminator(payload)) { currentLink = null; continue; }
+            if(currentLink != null && payload is TextPayload linkText)
+            {
+                if(!string.IsNullOrEmpty(linkText.Text)) segments.Add(new global::Messenger.VierAIfied.SegmentLink(linkText.Text, currentLink));
+                continue;
+            }
             if(payload is AutoTranslatePayload atPayload)
             {
                 segments.Add(new SegmentAutoTranslate(atPayload.Text));
@@ -52,7 +60,7 @@ public partial class ParsedMessage
                     }
                     else
                     {
-                        segments.Add(new SegmentText(str));
+                        segments.AddRange(global::Messenger.VierAIfied.ChatLinks.SplitUrls(str)); // VierAIfied: clickable web links
                     }
                 }
             }

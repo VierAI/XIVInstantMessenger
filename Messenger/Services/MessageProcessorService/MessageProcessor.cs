@@ -210,7 +210,7 @@ public unsafe class MessageProcessor : IDisposable
         Chats[messageHistoryOwner].Scroll();
         if(!incoming)
         {
-            if(messageHistoryOwner.GetCustomization().AutoFocusTellOutgoing && !isOpen && !Utils.IsAnyXIMWindowActive())
+            if(messageHistoryOwner.GetCustomization().AutoFocusTellOutgoing && !isOpen && VierAIfied.FocusGuard.MessageMayTakeFocus())
             {
                 Chats[messageHistoryOwner].SetFocusAtNextFrame();
             }
@@ -257,7 +257,7 @@ public unsafe class MessageProcessor : IDisposable
         Chats[messageHistoryOwner].Scroll();
         if(type == XivChatType.TellOutgoing)
         {
-            if(messageHistoryOwner.GetCustomization().AutoFocusTellOutgoing && !isOpen && !Utils.IsAnyXIMWindowActive())
+            if(messageHistoryOwner.GetCustomization().AutoFocusTellOutgoing && !isOpen && VierAIfied.FocusGuard.MessageMayTakeFocus())
             {
                 Chats[messageHistoryOwner].SetFocusAtNextFrame();
             }

@@ -1,112 +1,33 @@
 // VierAI-fied fork support (AI generated code).
-// Up/Down recall of sent messages and slash commands. The list is saved as a JSON list of strings in
-// the same file the VierAI-fied Chat 2 uses (pluginConfigs\ChatTwoVierAIfied\vierai-input-history.json)
-// when that folder exists, so both plugins share one history; otherwise it is kept in XIM's own folder.
-using System.IO;
-using System.Linq;
-using System.Text.Json;
-using System.Threading;
-
+// Up/Down recall of sent messages and slash commands. Each conversation tab keeps its own list,
+// in memory only; it is cleared when that tab or window is closed. Nothing is written to disk.
 namespace Messenger.VierAIfied;
-
-internal static class InputHistory
-{
-    private const int MaxEntries = 200;
-    private const string FileName = "vierai-input-history.json";
-    private const string ChatTwoFolder = "ChatTwoVierAIfied";
-
-    private static readonly List<string> Entries = [];
-    private static DateTime loadedStamp = DateTime.MinValue;
-
-    private static string FilePath
-    {
-        get
-        {
-            var own = Svc.PluginInterface.ConfigDirectory;
-            var shared = own.Parent == null ? null : Path.Combine(own.Parent.FullName, ChatTwoFolder);
-            return shared != null && Directory.Exists(shared) ? Path.Combine(shared, FileName) : Path.Combine(own.FullName, FileName);
-        }
-    }
-
-    // Re-reads the file when it changed on disk (for example Chat 2 saved a new entry).
-    internal static List<string> Current()
-    {
-        try
-        {
-            var path = FilePath;
-            if(File.Exists(path))
-            {
-                var stamp = File.GetLastWriteTimeUtc(path);
-                if(stamp != loadedStamp)
-                {
-                    var items = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(path));
-                    Entries.Clear();
-                    if(items != null) Entries.AddRange(items.Where(x => !string.IsNullOrWhiteSpace(x)).TakeLast(MaxEntries));
-                    loadedStamp = stamp;
-                }
-            }
-        }
-        catch(Exception ex)
-        {
-            PluginLog.Warning($"Could not read the saved input history: {ex.Message}");
-        }
-        return Entries;
-    }
-
-    // Chat 2 and XIM both write the file, so the read-merge-write runs under a session-wide mutex
-    // (same name in both plugins) and goes through a uniquely named temp file.
-    private const string MutexName = @"Local\VierAI-fied-input-history";
-
-    // Called after a message or command was sent.
-    internal static void Add(string text)
-    {
-        if(string.IsNullOrWhiteSpace(text)) return;
-        Mutex? mutex = null;
-        var owned = false;
-        try
-        {
-            mutex = new Mutex(false, MutexName);
-            try { owned = mutex.WaitOne(TimeSpan.FromSeconds(2)); }
-            catch(AbandonedMutexException) { owned = true; }
-            var list = Current();
-            if(list.Count > 0 && list[^1] == text) return;
-            list.Add(text);
-            if(list.Count > MaxEntries) list.RemoveRange(0, list.Count - MaxEntries);
-            if(!owned)
-            {
-                PluginLog.Warning("Input history is busy (Chat 2 is saving); kept the entry in memory only");
-                return;
-            }
-            var path = FilePath;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = $"{path}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                File.WriteAllText(temp, JsonSerializer.Serialize(list));
-                File.Move(temp, path, true);
-            }
-            finally
-            {
-                try { if(File.Exists(temp)) File.Delete(temp); } catch { }
-            }
-            loadedStamp = File.GetLastWriteTimeUtc(path);
-        }
-        catch(Exception ex)
-        {
-            PluginLog.Warning($"Could not save the input history: {ex.Message}");
-        }
-        finally
-        {
-            if(owned) mutex!.ReleaseMutex();
-            mutex?.Dispose();
-        }
-    }
-}
 
 // Up/Down handling for one input box. Up recalls older entries, Down walks forward again and finally
 // gives back the text that was being typed. Editing a recalled entry starts a fresh walk next time.
 internal sealed unsafe class HistoryNavigator
 {
+    private const int MaxEntries = 200;
+    private readonly List<string> Entries = [];
+
+    // Called after a message or command was sent from this tab.
+    internal void Add(string text)
+    {
+        if(string.IsNullOrWhiteSpace(text)) return;
+        if(Entries.Count > 0 && Entries[^1] == text) return;
+        Entries.Add(text);
+        if(Entries.Count > MaxEntries) Entries.RemoveRange(0, Entries.Count - MaxEntries);
+    }
+
+    // Called when the tab or window closes.
+    internal void Clear()
+    {
+        Entries.Clear();
+        Index = -1;
+        Draft = null;
+        Shown = null;
+    }
+
     private int Index = -1;
     private string? Draft;
     private string? Shown;
@@ -145,7 +66,7 @@ internal sealed unsafe class HistoryNavigator
             Index = -1;
             Draft = null;
         }
-        var list = InputHistory.Current();
+        var list = Entries;
         var index = Math.Min(Index, list.Count - 1);
         if(up)
         {

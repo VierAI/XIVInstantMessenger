@@ -97,6 +97,7 @@ internal class TabSettings
                     ImGui.Checkbox("If emote or trade command is used, attempt to target receiver first", ref C.AutoTarget);
                 }
                 ImGui.Checkbox("Left click on message to open first web link in it", ref C.ClickToOpenLink);
+                ImGui.Checkbox("Drag to select and copy messages (Ctrl+C or right-click > Copy selection; a plain click still opens links, dragging empty space still moves the window)", ref C.VierAIDragSelect); // VierAIfied
                 ImGui.Checkbox("Check spelling in the message input (hover over or right-click a marked word for suggestions)", ref C.VierAISpellCheck); // VierAIfied
                 if(C.VierAISpellCheck) VierAIfiedShared.SpellChecker.DrawSettings(); // VierAIfied: squiggle style, colour, ignored words (shared)
                 ImGui.Checkbox("Don't bring appearing chat window to front if text input is active", ref C.NoBringWindowToFrontIfTyping);

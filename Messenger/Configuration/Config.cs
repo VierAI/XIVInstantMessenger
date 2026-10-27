@@ -96,6 +96,7 @@ public class Config : IEzConfig
     public bool PMLEnable = true;
     public int PMLMaxLines = 5;
     public bool PMLScrollDown = true;
+    public bool VierAIDragSelect = true; // VierAIfied: click-and-drag message selection with copy
     public bool VierAISpellCheck = true; // VierAIfied: spell checker in the message input
 
     public int MessageLineSpacing = 0;

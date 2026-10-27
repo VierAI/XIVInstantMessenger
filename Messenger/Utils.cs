@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
@@ -56,7 +56,7 @@ internal static unsafe partial class Utils
 
             var type = RaptureShellModule.Instance()->ChatType;
             RaptureShellModule.Instance()->SetTellTargetInForay(namePtr, worldNamePtr, (ushort)destination.HomeWorld, 0, cid, 0, false);
-            Chat.SendMessage(message);
+            VierAIfied.AutoTranslateWords.Send(message);
             var emptyString = Utf8String.CreateEmpty();
             RaptureShellModule.Instance()->ChangeChatChannel(type, 0, emptyString, true);
 
@@ -104,7 +104,7 @@ internal static unsafe partial class Utils
                         var type = RaptureShellModule.Instance()->ChatType;
                         RaptureShellModule.Instance()->SetContextTellTargetInForay(namePtr, worldNamePtr, (ushort)destination.HomeWorld, 0, t.ContentId, reason); //function is correct
                         PluginLog.Debug($"Sending via acq: {namePtr->ToString()}/{worldNamePtr->ToString()}/{destination.HomeWorld}/{t.ContentId}/{reason}");
-                        Chat.SendMessage(message);
+                        VierAIfied.AutoTranslateWords.Send(message);
 
                         namePtr->Dtor(true);
                         worldNamePtr->Dtor(true);
@@ -459,8 +459,12 @@ internal static unsafe partial class Utils
     {
         var chunk = 0;
         var max = ImGui.GetContentRegionMax().X - ScrollbarPadding;
+        var lineOfs = -1; // VierAIfied: char offset of the line in str, for drag selection
+        var lineLen = 0;
         foreach(var s in str.Split("\n"))
         {
+            lineOfs += lineLen + 1;
+            lineLen = s.Length;
             var canRestart = true;
         Start:
             var start = 0;
@@ -478,6 +482,7 @@ internal static unsafe partial class Utils
                         if(WrapSymbols.Contains(s[z]) && start != z)
                         {
                             ImGuiEx.Text(s[start..z]);
+                            VierAIfied.ChatSelect.Rec(s, start, z - start, lineOfs);
                             postMessageFunctions?.Invoke();
                             canRestart = false;
                             start = z;
@@ -497,6 +502,7 @@ internal static unsafe partial class Utils
                             //just wrap it
                             //PluginLog.Information($"Just wrap, max:{max}, avail: {avail}, start:{start}, i:{i}, str:{s[start..i]}");
                             ImGuiEx.Text(s[start..i]);
+                            VierAIfied.ChatSelect.Rec(s, start, i - start, lineOfs);
                             postMessageFunctions?.Invoke();
                             start = i;
                         }
@@ -506,9 +512,11 @@ internal static unsafe partial class Utils
             if(start < s.Length)
             {
                 ImGuiEx.Text(s[start..]);
+                VierAIfied.ChatSelect.Rec(s, start, s.Length - start, lineOfs);
                 postMessageFunctions?.Invoke();
             }
         }
+        VierAIfied.ChatSelect.Advance(str.Length);
     }
 
     public static float ScrollbarPadding => ImGui.GetStyle().FramePadding.X * 2f;

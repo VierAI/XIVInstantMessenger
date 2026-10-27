@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
+        <AllowedReferenceRelatedFileExtensions>.xml</AllowedReferenceRelatedFileExtensions><!-- no NightmareUI.pdb in release zip -->
         <Authors>NightmareXIV</Authors>
-        <Version>1.5.0.2110</Version>
+        <Version>1.5.0.2122</Version>
         <AssemblyName>MessengerVierAIfied</AssemblyName>
         <RootNamespace>Messenger</RootNamespace>
         <Configurations>Debug;Release</Configurations>

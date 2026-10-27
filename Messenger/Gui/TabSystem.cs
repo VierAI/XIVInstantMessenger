@@ -1,4 +1,4 @@
-﻿using Messenger.Configuration;
+using Messenger.Configuration;
 
 namespace Messenger.Gui;
 
@@ -11,7 +11,7 @@ internal class TabSystem : Window
     internal IEnumerable<ChatWindow> Windows => P.WindowSystemChat.Windows.Cast<ChatWindow>().Where(x => (Name == null && !C.TabWindows.Contains(x.OwningTab)) || x.OwningTab == Name);
     internal ChatWindow SelectedWindowforVerticalTabs = null;
 
-    public TabSystem(string name) : base($"XIV Instant Messenger - {name ?? "Default Window"}", ImGuiWindowFlags.NoScrollbar)
+    public TabSystem(string name) : base($"XIV Instant Messenger - {name ?? "Default Window"}", ImGuiWindowFlags.NoScrollbar | VierAIfied.FocusGuard.NoFocusOnAppear)
     {
         RespectCloseHotkey = false;
         IsOpen = true;
@@ -37,6 +37,7 @@ internal class TabSystem : Window
     {
         foreach(var w in Windows)
         {
+            w.Input.ClearHistory(); // VierAIfied
             w.IsOpen = false;
         }
         IsOpen = true;
@@ -60,6 +61,9 @@ internal class TabSystem : Window
         {
             Flags &= ~ImGuiWindowFlags.NoMove;
         }
+        // VierAIfied: tabbed layout too; a left drag over a message log selects instead of moving the window.
+        if(C.VierAIDragSelect && VierAIfied.ChatSelect.PointerOverText())
+            Flags |= ImGuiWindowFlags.NoMove;
         IsTransparent = Transparency < 1f;
         if(IsTransparent) ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Transparency);
         if(!C.FontNoTabs) P.FontManager.PushFont();
@@ -81,6 +85,7 @@ internal class TabSystem : Window
             ImGuiEx.Text($"Loading font, please wait...");
             return;
         }
+        VierAIfied.FocusGuard.SendBackIfAppearingWhileBusy();
         if(ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
         {
             Transparency = Math.Min(C.TransMax, Transparency + C.TransDelta);
@@ -138,6 +143,7 @@ internal class TabSystem : Window
                             ImGui.PopStyleColor(3);
                         }
                     }
+                    if(w.IsOpen && !isOpen) w.Input.ClearHistory(); // VierAIfied: per-tab input history ends with the tab
                     w.IsOpen = isOpen;
                 }
                 ImGui.EndTabBar();
@@ -190,6 +196,7 @@ internal class TabSystem : Window
                             if(ImGuiEx.SmallIconButton(FontAwesomeIcon.Times))
                             {
                                 closedTab = true;
+                                w.Input.ClearHistory(); // VierAIfied
                                 w.IsOpen = false;
                                 if(SelectedWindowforVerticalTabs == w)
                                 {

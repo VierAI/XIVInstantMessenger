@@ -14,6 +14,7 @@ public unsafe class ChatWindow : Window
 {
     private static int CascadingPosition = 0;
     internal MessageHistory MessageHistory;
+    internal readonly VierAIfied.ChatSelect SelectState = new(); // VierAIfied: drag selection
     private float fieldHeight = 0;
     private float afterInputWidth = 0;
     internal bool KeepInCombat = false;
@@ -101,7 +102,7 @@ public unsafe class ChatWindow : Window
         {
             SetPosition = true;
         }
-        if(!C.NoBringWindowToFrontIfTyping || !ImGui.GetIO().WantCaptureKeyboard)
+        if((!C.NoBringWindowToFrontIfTyping || !ImGui.GetIO().WantCaptureKeyboard) && !VierAIfied.FocusGuard.TextInputActive)
         {
             BringToFront = true;
         }
@@ -110,6 +111,7 @@ public unsafe class ChatWindow : Window
     public override void OnClose()
     {
         KeepInCombat = false;
+        Input.ClearHistory(); // VierAIfied: per-tab input history ends with the tab
         if(S.MessageProcessor.Chats.All(x => !x.Value.ChatWindow.IsOpen))
         {
             //Notify.Info("Cascading has been reset");
@@ -152,6 +154,10 @@ public unsafe class ChatWindow : Window
         {
             Flags &= ~ImGuiWindowFlags.NoMove;
         }
+        // VierAIfied: while the pointer is over a message log, a left drag selects instead of moving the window.
+        // Decided here, before the window begins, from this frame's pointer (1.5.0.2119; was last frame's near-text test).
+        if(C.VierAIDragSelect && VierAIfied.ChatSelect.PointerOverText())
+            Flags |= ImGuiWindowFlags.NoMove;
         Size = C.DefaultSize;
         SizeCondition = C.ResetSizeOnAppearing ? ImGuiCond.Appearing : ImGuiCond.FirstUseEver;
         IsTransparent = Transparency < 1f;
@@ -214,6 +220,8 @@ public unsafe class ChatWindow : Window
                     Transparency = Math.Max(C.TransMin, Transparency - C.TransDelta);
                 }
             }
+            if(VierAIfied.FocusGuard.SendBackIfAppearingWhileBusy()) BringToFront = false;
+            if(BringToFront && VierAIfied.FocusGuard.TextInputActive) BringToFront = false;
             if(BringToFront)
             {
                 BringToFront = false;
@@ -269,9 +277,11 @@ public unsafe class ChatWindow : Window
                     DisplayCap += C.DisplayedMessages;
                 }
             }
+            SelectState.BeginFrame(C.VierAIDragSelect); // VierAIfied: drag selection
             for(var n = startIndex; n < MessageHistory.Messages.Count; n++)
             {
                 var message = MessageHistory.Messages[n];
+                SelectState.BeginMessage(C.VierAIDragSelect, message.GUID); // VierAIfied: selection range + record text
                 if(message.IsSystem)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Cust.ColorGeneric);
@@ -296,18 +306,24 @@ public unsafe class ChatWindow : Window
                     {
                         var messageColor = message.IsIncoming ? Cust.ColorFromMessage : Cust.ColorToMessage;
                         var subjectColor = message.IsIncoming ? Cust.ColorFromTitle : Cust.ColorToTitle;
+                        // VierAIfied 1.5.0.2121: each prefix piece is recorded as selectable text (RecPrefix) so the highlight covers it.
                         ImGuiEx.Text(Cust.ColorGeneric, $"{timestamp} ");
+                        VierAIfied.ChatSelect.RecPrefix($"{timestamp} ");
                         ImGui.SameLine(0, 0);
                         if(message.XivChatType != XivChatType.CustomEmote)
                         {
                             ImGuiEx.Text(messageColor, $"[");
+                            VierAIfied.ChatSelect.RecPrefix("[");
                             ImGui.SameLine(0, 0);
                         }
-                        ImGuiEx.Text(subjectColor, $"{message.OverrideName?.Split("@")[0] ?? (message.IsIncoming ? subjectNoWorld : me)}");
+                        var drawnName = $"{message.OverrideName?.Split("@")[0] ?? (message.IsIncoming ? subjectNoWorld : me)}";
+                        ImGuiEx.Text(subjectColor, drawnName);
+                        VierAIfied.ChatSelect.RecPrefix(drawnName);
                         ImGui.SameLine(0, 0);
                         if(message.XivChatType != XivChatType.CustomEmote)
                         {
                             ImGuiEx.Text(messageColor, $"] ");
+                            VierAIfied.ChatSelect.RecPrefix("] ");
                             ImGui.SameLine(0, 0);
                         }
                         ImGui.PushStyleColor(ImGuiCol.Text, messageColor);
@@ -342,6 +358,7 @@ public unsafe class ChatWindow : Window
                     }
                 }
 
+                SelectState.EndMessage(C.VierAIDragSelect, message.GUID); // VierAIfied: highlight
                 if(ScrollToMessage == n)
                 {
                     PluginLog.Verbose($"Set scroll to {n}");
@@ -351,6 +368,12 @@ public unsafe class ChatWindow : Window
                 if(C.MessageSpacing > 0) ImGui.Dummy(new(C.MessageSpacing));
             }
             ImGui.PopStyleVar();
+            // VierAIfied: drag selection mouse handling, Ctrl+C, right-click snapshot.
+            // 1.5.0.2120: copies are whole lines, "[time] Name: text", for every message the selection touches.
+            SelectState.EndFrame(C.VierAIDragSelect, MessageHistory.Messages, m => m.GUID,
+                m => m.IsSystem ? "" : VierAIfiedShared.TextSelection.LinePrefix(
+                    DateTimeOffset.FromUnixTimeMilliseconds(m.Time).ToLocalTime().ToString(C.MessageTimestampFormat),
+                    m.OverrideName?.Split("@")[0] ?? (m.IsIncoming ? subjectNoWorld : me), m.XivChatType == XivChatType.CustomEmote));
             if(MessageHistory.DoScroll > 0)
             {
                 MessageHistory.DoScroll--;
@@ -360,6 +383,9 @@ public unsafe class ChatWindow : Window
             {
                 ImGui.SetScrollHereY();
             }
+            // VierAI-fied: floating scroll-to-bottom button (AI generated code).
+            if(global::Messenger.VierAIfied.ScrollToBottomButton.Draw($"ChatChildToBottom{subject}"))
+                MessageHistory.Scroll();
             ImGui.EndChild();
             var isCmd = C.CommandPassthrough && Input.SinglelineText.Trim().StartsWith("/");
             var cursor = ImGui.GetCursorPosY();
@@ -700,16 +726,16 @@ public unsafe class ChatWindow : Window
                     {
                         Svc.Targets.SetTarget(obj);
                         //Notify.Info($"Targeting {subject}");
-                        new TickScheduler(delegate { Chat.SendMessage(trimmed); }, 100);
+                        new TickScheduler(delegate { VierAIfied.AutoTranslateWords.Send(trimmed); }, 100);
                         ret = true;
                     }
                     else
                     {
-                        Chat.SendMessage(trimmed);
+                        VierAIfied.AutoTranslateWords.Send(trimmed);
                         ret = true;
                     }
                     if(C.UseAutoSave) Utils.AutoSaveMessage(this, true);
-                    VierAIfied.InputHistory.Add(trimmed); // VierAIfied: Up/Down recall
+                    Input.AddHistory(trimmed); // VierAIfied: Up/Down recall, per tab
                     Input.SinglelineText = isSplit ? remainder : "";
                     if(isSplit) EzThrottler.Throttle("SendMessage", C.IntervalBetweenSends, true);
                 }
@@ -721,7 +747,7 @@ public unsafe class ChatWindow : Window
                     {
                         ret = true;
                         if(C.UseAutoSave) Utils.AutoSaveMessage(this, true);
-                        VierAIfied.InputHistory.Add(trimmed); // VierAIfied: Up/Down recall
+                        Input.AddHistory(trimmed); // VierAIfied: Up/Down recall, per tab
                         Input.SinglelineText = isSplit ? remainder : "";
                         if(isSplit) EzThrottler.Throttle("SendMessage", C.IntervalBetweenSends, true);
                     }
@@ -750,7 +776,7 @@ public unsafe class ChatWindow : Window
 
     private void PostMessageFunctionsShared(SavedMessage x)
     {
-        if(C.ClickToOpenLink && ImGui.IsItemHovered())
+        if(C.ClickToOpenLink && ImGui.IsItemHovered() && !VierAIfied.ChatLinks.LinkHoveredThisFrame) // VierAIfied: link segments handle their own click
         {
             foreach(var s in x.Message.Split(" "))
             {
@@ -761,7 +787,7 @@ public unsafe class ChatWindow : Window
                     ImGuiEx.SetTooltip($"Link found:\n{s}\nClick to open");
                     ImGui.PopStyleColor();
                     ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    if(ImGui.IsItemClicked(ImGuiMouseButton.Left))
+                    if(VierAIfied.ChatSelect.LeftClicked()) // VierAIfied: a drag selects, a click opens
                     {
                         new OpenLinkWindow(s);
                     }
@@ -780,6 +806,7 @@ public unsafe class ChatWindow : Window
         if(ImGui.BeginPopup($"MessageDetail{x.ID}"))
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Cust.ColorGeneric);
+            SelectState.DrawMenuItem(); // VierAIfied: Copy selection
             if(C.TranslationProvider != null)
             {
                 HashSet<string> t = [];

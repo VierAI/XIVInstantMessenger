@@ -54,6 +54,7 @@ public unsafe class Messenger : IDalamudPlugin
         {
             EzConfig.Migrate<Config>();
             Config = EzConfig.Init<Config>();
+            VierAIfied.AutoTranslateWords.Preload(); // VierAIfied: warm the auto-translate list for Tab
             WindowSystemMain = new();
             WindowSystemChat = new();
             SingletonServiceManager.Initialize(typeof(S));
@@ -73,6 +74,8 @@ public unsafe class Messenger : IDalamudPlugin
             QuickButton = new();
             WindowSystemMain.AddWindow(QuickButton);
             Svc.Framework.Update += Tick;
+            VierAIfiedShared.CopyKeyGuard.Init(Svc.KeyState); // VierAIfied: keep Ctrl+C on a selection from the game
+            Svc.Framework.Update += VierAIfiedShared.CopyKeyGuard.OnUpdate;
             TargetCommands = Svc.Data.GetExcelSheet<TextCommand>()
                 .Where(x => (x.Unknown0 == 2 && x.Unknown1 == 1 && x.Unknown2 == 2 && x.RowId != 401) || x.Command.ToString() == "/trade")
                 .SelectMulti(x => x.Command.ToString(), x => x.Alias.ToString(),
@@ -144,6 +147,7 @@ public unsafe class Messenger : IDalamudPlugin
         Svc.Commands.RemoveHandler("/xim");
         Safe(() => GameFunctions.Dispose());
         Svc.Framework.Update -= Tick;
+        Svc.Framework.Update -= VierAIfiedShared.CopyKeyGuard.OnUpdate;
         Safe(() => Logger.Dispose());
         Safe(() => PartyFunctions.Dispose());
         if(FontManager != null) Safe(() => FontManager.Dispose());
@@ -264,11 +268,14 @@ public unsafe class Messenger : IDalamudPlugin
         }
     }
 
+    private bool spellInitDone;
     private void Tick(object framework)
     {
         // Same text-ahead-of-keys bypass as ChatTwo.
         VierAIfied.InputQueue.PassTextAheadOfKeyEdges(PluginLog.Warning);
+        if (!spellInitDone) { spellInitDone = true; // VierAIfied 1.5.0.2122: init once (Poll() re-checks the config every 2 s), not every frame
         VierAIfiedShared.SpellChecker.Init(Svc.PluginInterface.ConfigDirectory.FullName, msg => PluginLog.Information(msg), () => S.MessageProcessor.Chats.Keys.Select(x => x.Name).Concat(Svc.Objects.Where(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Pc).Select(o => o.Name.ToString())).ToList()); // VierAIfied: spell checker (VierAIfied/SpellCheck.cs)
+        }
 
         if(C.EnableKey)
         {
@@ -353,7 +360,7 @@ public unsafe class Messenger : IDalamudPlugin
             {
                 var c = $"/{destination} {message}";
                 PluginLog.Verbose($"Sending command generic: {c}");
-                Chat.SendMessage(c);
+                VierAIfied.AutoTranslateWords.Send(c);
             }
             else
             {
@@ -385,7 +392,7 @@ public unsafe class Messenger : IDalamudPlugin
                     {
                         var c = $"/tell {destination} {message}";
                         PluginLog.Verbose($"Sending command: {c}");
-                        Chat.SendMessage(c);
+                        VierAIfied.AutoTranslateWords.Send(c);
                     }
                 }
             }

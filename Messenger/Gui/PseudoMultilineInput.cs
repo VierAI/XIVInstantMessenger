@@ -32,9 +32,12 @@ public unsafe partial class PseudoMultilineInput
     private int StoredCursorPos = 0;
     private bool EmojiPopupOpen = false;
     private readonly VierAIfied.TabCompletion Tab = new(); // slash command Tab completion (VierAIfied/TabCompletion.cs)
-    private readonly VierAIfied.HistoryNavigator History = new(); // Up/Down recall of sent messages (VierAIfied/InputHistory.cs)
+    private readonly VierAIfied.HistoryNavigator History = new(); // Up/Down recall of sent messages, per tab (VierAIfied/InputHistory.cs)
+    internal void AddHistory(string text) => History.Add(text); // VierAIfied
+    internal void ClearHistory() => History.Clear(); // VierAIfied
     private readonly VierAIfiedShared.SpellCheckBox Spell = new(); // spell checker (VierAIfied/SpellCheck*.cs)
     private int SpellCursor = -1;
+    private readonly VierAIfiedShared.AtomicPhrases Atomic = new(); // auto-translate phrases act as one block (VierAIfied/AtomicPhrases.cs)
 
     private int MaxLines => C.PMLMaxLines;
     public bool IsMultiline => C.PMLEnable;
@@ -85,7 +88,7 @@ public unsafe partial class PseudoMultilineInput
         IsInputActive = ImGui.IsItemActive();
         Spell.AfterInput(Text, C.VierAISpellCheck, false, $"##{Label}", IsInputActive ? SpellCursor : -1);
         Spell.DrawPopup();
-        Tab.AfterInput(IsInputActive, VierAIfied.TabCompletion.FirstWord(Text));
+        Tab.AfterInput(IsInputActive, Text);
         if(ret)
         {
             EnterPress = ImGui.GetFrameCount();
@@ -106,7 +109,7 @@ public unsafe partial class PseudoMultilineInput
         if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
         Spell.AfterInput(Text, C.VierAISpellCheck, true, $"##{Label}", IsInputActive ? SpellCursor : -1); // VierAIfied
-        Tab.AfterInput(IsInputActive, VierAIfied.TabCompletion.FirstWord(Text));
+        Tab.AfterInput(IsInputActive, Text);
         DrawEmojiPopup();
         Spell.DrawPopup();
     }
@@ -127,6 +130,7 @@ public unsafe partial class PseudoMultilineInput
                     }
                     SetFocusAt = -1;
                 }
+                Atomic.Apply(ref *data);
                 SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos);
                 return 0;
             }
@@ -190,6 +194,7 @@ public unsafe partial class PseudoMultilineInput
                     }
                     SetFocusAt = -1;
                 }
+                Atomic.Apply(ref *data); // VierAIfied: auto-translate phrases act as one block
                 SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos); // VierAIfied
                 if(DoCursorLock)
                 {
