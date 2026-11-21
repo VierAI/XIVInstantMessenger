@@ -47,80 +47,80 @@ internal static unsafe partial class Utils
 
     public static bool IsInForay() => Player.TerritoryIntendedUse.EqualsAny(TerritoryIntendedUseEnum.Eureka, TerritoryIntendedUseEnum.Bozja, TerritoryIntendedUseEnum.Large_Scale_Raid, TerritoryIntendedUseEnum.Large_Scale_Savage_Raid, TerritoryIntendedUseEnum.Occult_Crescent);
 
-    public static string SendTellInForay(Sender destination, string message)
+    private sealed class TellNativeBuffers : IDisposable
     {
-        if(S.EurekaMonitor.CanSendMessage(destination.ToString(), out var cid))
+        internal Utf8String* Name;
+        internal Utf8String* World;
+        internal Utf8String* Empty;
+        internal TellNativeBuffers(Sender recipient)
         {
-            var namePtr = Utf8String.FromString(destination.Name);
-            var worldNamePtr = Utf8String.FromString(ExcelWorldHelper.GetName(destination.HomeWorld));
-
-            var type = RaptureShellModule.Instance()->ChatType;
-            RaptureShellModule.Instance()->SetTellTargetInForay(namePtr, worldNamePtr, (ushort)destination.HomeWorld, 0, cid, 0, false);
-            VierAIfied.AutoTranslateWords.Send(message);
-            var emptyString = Utf8String.CreateEmpty();
-            RaptureShellModule.Instance()->ChangeChatChannel(type, 0, emptyString, true);
-
-            namePtr->Dtor(true);
-            worldNamePtr->Dtor(true);
-            emptyString->Dtor(true);
-            return null;
-        }
-        else
-        {
-            return "Could not send message to this recipient";
-        }
-    }
-
-    public static string SendReplyViaAcq(Sender destination, string message)
-    {
-        if(!(destination.ToString() != Player.NameWithWorld)) InternalLog.Warning($"acq failed because sender == destination");
-        if(!(!Svc.Objects.OfType<IPlayerCharacter>().Any(x => x.GetNameWithWorld() == destination.ToString()))) InternalLog.Warning($"acq failed because sender and destination located in the same area");
-        if(destination.ToString() != Player.NameWithWorld
-            && !Svc.Objects.OfType<IPlayerCharacter>().Any(x => x.GetNameWithWorld() == destination.ToString()))
-        {
-            var tellHistory = AcquaintanceModule.Instance()->TellHistory;
-            foreach(ref var t in tellHistory)
+            try
             {
-                InternalLog.Warning($"acq check: {t.Name.ToString()} == {destination.Name} && {t.WorldId} == {destination.HomeWorld} && {t.WorldName.ToString()} == {ExcelWorldHelper.GetName(destination.HomeWorld)} && {t.ContentId} != 0");
-                if(t.Name.ToString() == destination.Name && t.WorldId == destination.HomeWorld && t.WorldName.ToString() == ExcelWorldHelper.GetName(destination.HomeWorld) && t.ContentId != 0)
-                {
-                    InternalLog.Warning($"acq success, reason = {t.GetReason()}");
-                    try
-                    {
-                        ushort reason = t.GetReason() switch
-                        {
-                            1 => 2,
-                            2 => 1,
-                            4 => 5,
-                            5 => 4,
-                            _ => 0,
-                        };
-                        InternalLog.Warning($"reply reason = {t.GetReason()}");
-
-                        if(reason == 0) continue;
-
-                        var namePtr = Utf8String.FromString(destination.Name);
-                        var worldNamePtr = Utf8String.FromString(ExcelWorldHelper.GetName(destination.HomeWorld));
-                        var type = RaptureShellModule.Instance()->ChatType;
-                        RaptureShellModule.Instance()->SetContextTellTargetInForay(namePtr, worldNamePtr, (ushort)destination.HomeWorld, 0, t.ContentId, reason); //function is correct
-                        PluginLog.Debug($"Sending via acq: {namePtr->ToString()}/{worldNamePtr->ToString()}/{destination.HomeWorld}/{t.ContentId}/{reason}");
-                        VierAIfied.AutoTranslateWords.Send(message);
-
-                        namePtr->Dtor(true);
-                        worldNamePtr->Dtor(true);
-                    }
-                    catch(Exception e)
-                    {
-                        e.Log();
-                    }
-                    return null;
-                }
+                Name = Utf8String.FromString(recipient.Name);
+                World = Utf8String.FromString(ExcelWorldHelper.GetName(recipient.HomeWorld));
+                Empty = Utf8String.CreateEmpty();
             }
-            InternalLog.Warning($"acq failed because no tell history entry is found");
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
-        return "Could not send message to this recipient";
+        public void Dispose()
+        {
+            if(Name != null) { Name->Dtor(true); Name = null; }
+            if(World != null) { World->Dtor(true); World = null; }
+            if(Empty != null) { Empty->Dtor(true); Empty = null; }
+        }
     }
 
+    public static string SendTellInForay(Sender destination, string message, ulong boundContentId = 0)
+    {
+        Services.FixedTellRequest.ValidateLiteral(message); // Never interpret slash-prefixed literal tell text.
+        if(!S.EurekaMonitor.CanSendMessage(destination.ToString(), out var cid)
+            || boundContentId != 0 && boundContentId != cid)
+            return "Could not resolve the bound foray tell recipient; pending text was retained.";
+
+        var native = new TellNativeBuffers(destination);
+        var type = RaptureShellModule.Instance()->ChatType;
+        return Services.TellSendAttempt.Literal(message, () =>
+        {
+            if(!RaptureShellModule.Instance()->SetTellTargetInForay(native.Name, native.World, (ushort)destination.HomeWorld, 0, cid, 0, false))
+                throw new InvalidOperationException("Foray tell target was not accepted.");
+            VierAIfied.AutoTranslateWords.SendLiteral(message);
+        }, () =>
+        {
+            try { RaptureShellModule.Instance()->ChangeChatChannel(type, 0, native.Empty, true); }
+            finally { native.Dispose(); }
+        }).Error;
+    }
+
+    internal static Services.TellSendAttempt SendReplyViaAcq(Sender destination, string message, ulong boundContentId = 0)
+    {
+        Services.FixedTellRequest.ValidateLiteral(message);
+        if(destination.ToString() == Player.NameWithWorld
+            || Svc.Objects.OfType<IPlayerCharacter>().Any(x => x.GetNameWithWorld() == destination.ToString()))
+            return Services.TellSendAttempt.Unavailable;
+
+        foreach(ref var entry in AcquaintanceModule.Instance()->TellHistory)
+        {
+            if(entry.Name.ToString() != destination.Name || entry.WorldId != destination.HomeWorld
+                || entry.WorldName.ToString() != ExcelWorldHelper.GetName(destination.HomeWorld) || entry.ContentId == 0) continue;
+            if(boundContentId != 0 && entry.ContentId != boundContentId)
+                throw new InvalidOperationException("The bound tell recipient identifier changed; pending text was retained.");
+            ushort reason = entry.GetReason() switch { 1 => 2, 2 => 1, 4 => 5, 5 => 4, _ => 0 };
+            if(reason == 0) continue;
+            var cid = entry.ContentId;
+            var native = new TellNativeBuffers(destination);
+            return Services.TellSendAttempt.Literal(message, () =>
+            {
+                RaptureShellModule.Instance()->SetContextTellTargetInForay(native.Name, native.World,
+                    (ushort)destination.HomeWorld, 0, cid, reason);
+                VierAIfied.AutoTranslateWords.SendLiteral(message);
+            }, native.Dispose);
+        }
+        return Services.TellSendAttempt.Unavailable;
+    }
     public static void AutoSaveMessage(ChatWindow window, bool bypassTimer)
     {
         if(bypassTimer || EzThrottler.Throttle("MessageAutoSave", C.AutoSaveInterval * 1000))

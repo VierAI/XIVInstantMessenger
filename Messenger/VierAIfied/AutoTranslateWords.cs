@@ -13,7 +13,7 @@ using Lumina.Text.ReadOnly;
 
 namespace Messenger.VierAIfied;
 
-internal static class AutoTranslateWords
+internal static partial class AutoTranslateWords
 {
     internal const char Open = '\uE040';
     internal const char Close = '\uE041';
@@ -75,49 +75,15 @@ internal static class AutoTranslateWords
         return false;
     }
 
-    // Sends a chat line; arrow-wrapped phrases become auto-translate payloads.
-    internal static void Send(string message)
+    // Evaluate the actual encoded macros, not just their input/display labels.
+    private static string EvaluateFinalPayload(byte[] bytes)
     {
-        if(message.IndexOf(Open) < 0)
-        {
-            ECommons.Automation.Chat.SendMessage(message);
-            return;
-        }
-
-        var bytes = new List<byte>();
-        var i = 0;
-        while(i < message.Length)
-        {
-            var o = message.IndexOf(Open, i);
-            var c = o < 0 ? -1 : message.IndexOf(Close, o + 1);
-            if(o < 0 || c < 0)
-            {
-                AddText(bytes, message[i..]);
-                break;
-            }
-            AddText(bytes, message[i..o]);
-            var phrase = message[(o + 1)..c];
-            if(Resolve(phrase, out var id))
-                bytes.AddRange(Fixed(id.Group, id.Row));
-            else
-                AddText(bytes, phrase);
-            i = c + 1;
-        }
-
-        if(bytes.Count > 500)
-            throw new ArgumentOutOfRangeException(nameof(message), "Message is longer than 500 bytes");
-        if(bytes.Count == 0)
-            return;
-        ECommons.Automation.Chat.SendMessageUnsafe(bytes.ToArray());
+        var evaluated = Svc.SeStringEvaluator.Evaluate(new ReadOnlySeString(bytes));
+        foreach(var payload in evaluated)
+            if(payload.Type == ReadOnlySePayloadType.Macro && payload.MacroCode == MacroCode.Fixed)
+                throw new ArgumentException("An auto-translate phrase could not be resolved safely; input was kept.");
+        return evaluated.ExtractText();
     }
-
-    private static void AddText(List<byte> bytes, string text)
-    {
-        text = text.Replace(Open.ToString(), "").Replace(Close.ToString(), "");
-        if(text.Length == 0) return;
-        bytes.AddRange(Encoding.UTF8.GetBytes(ECommons.Automation.Chat.SanitiseText(text)));
-    }
-
     private static byte[] Fixed(uint group, uint key)
     {
         return new Lumina.Text.SeStringBuilder()

@@ -38,7 +38,14 @@ public unsafe partial class PseudoMultilineInput
     private readonly VierAIfiedShared.SpellCheckBox Spell = new(); // spell checker (VierAIfied/SpellCheck*.cs)
     private int SpellCursor = -1;
     private readonly VierAIfiedShared.AtomicPhrases Atomic = new(); // auto-translate phrases act as one block (VierAIfied/AtomicPhrases.cs)
+    internal readonly VierAIfied.InputByteCap ByteCap = new(); // VierAIfied 1.5.0.2125: hard stop at the line limit (VierAIfied/InputByteCap.cs)
+    internal readonly VierAIfied.InputScrollJump ScrollJump = new(); // VierAIfied 1.5.0.2126: focus/typing/send shows the newest message (VierAIfied/InputScrollJump.cs)
 
+    // VierAIfied 1.5.0.2128: the shared RichChatInput editor (MIT licence, source copy in Messenger/RichChatInput) in engine
+    // mode: word drag (was WordDragSelect), whole-message triple-click, Shift+click, Ctrl+Delete, undo/redo, right-click
+    // Cut/Copy/Paste/Select All, drag and drop of the selection, and the length bar with its count. Wrapping, history, spell
+    // check, the byte cap and emoji stay XIM's own.
+    internal readonly RichChatInput.RichInput Editor = new();
     private int MaxLines => C.PMLMaxLines;
     public bool IsMultiline => C.PMLEnable;
 
@@ -83,11 +90,16 @@ public unsafe partial class PseudoMultilineInput
         if(Spell.TakeReplacement(ref Text, out var spellCursor)) SetFocusAt = spellCursor; // VierAIfied: picked spelling suggestion
         var width = Width ?? ImGui.GetContentRegionAvail().X;
         ImGui.SetNextItemWidth(width);
-        var ret = ImGui.InputText($"##{Label}", ref Text, MaxLength, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.CallbackCompletion | ImGuiInputTextFlags.CallbackHistory | ImGuiInputTextFlags.CallbackAlways, SinglelineCallback);
+        Editor.Begin($"##{Label}", false); // VierAIfied 1.5.0.2128
+        var ret = ImGui.InputText($"##{Label}", ref Text, MaxLength, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.CallbackCompletion | ImGuiInputTextFlags.CallbackHistory | ImGuiInputTextFlags.CallbackAlways | Editor.EngineFlags, SinglelineCallback);
+        ScrollJump.AfterInput(ret); // VierAIfied 1.5.0.2126
+        Editor.AfterItem(Text); // VierAIfied 1.5.0.2128
+        ByteCap.Sync(Text); // VierAIfied 1.5.0.2125
         if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
         Spell.AfterInput(Text, C.VierAISpellCheck, false, $"##{Label}", IsInputActive ? SpellCursor : -1);
         Spell.DrawPopup();
+        Editor.DrawMenu(Spell.RightClickConsumed); // VierAIfied 1.5.0.2128
         Tab.AfterInput(IsInputActive, Text);
         if(ret)
         {
@@ -105,13 +117,18 @@ public unsafe partial class PseudoMultilineInput
         var newlines = Text.Split("\n").Length;
         var cnt = Math.Max(1, Math.Min(newlines, MaxLines));
         var lheight = ImGui.CalcTextSize("A").Y;
+        Editor.Begin($"##{Label}", true); // VierAIfied 1.5.0.2128
         ImGui.InputTextMultiline($"##{Label}", ref Text, MaxLength, new(width, lheight * cnt + ImGui.GetStyle().FramePadding.X * 2), ImGuiInputTextFlags.NoHorizontalScroll | ImGuiInputTextFlags.CallbackAlways | ImGuiInputTextFlags.CallbackCharFilter | ImGuiInputTextFlags.NoUndoRedo | ImGuiInputTextFlags.CallbackCompletion, Callback);
+        ScrollJump.AfterInput(false); // VierAIfied 1.5.0.2126 (Enter here is EnterWasPressed, handled by the chat window)
+        Editor.AfterItem(Text); // VierAIfied 1.5.0.2128
+        ByteCap.Sync(Text); // VierAIfied 1.5.0.2125
         if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
         Spell.AfterInput(Text, C.VierAISpellCheck, true, $"##{Label}", IsInputActive ? SpellCursor : -1); // VierAIfied
         Tab.AfterInput(IsInputActive, Text);
         DrawEmojiPopup();
         Spell.DrawPopup();
+        Editor.DrawMenu(Spell.RightClickConsumed); // VierAIfied 1.5.0.2128
     }
 
     private int SinglelineCallback(ref ImGuiInputTextCallbackData dataPtr)
@@ -121,6 +138,7 @@ public unsafe partial class PseudoMultilineInput
             if(data->EventFlag == ImGuiInputTextFlags.CallbackHistory) return History.OnHistory(data);
             if(data->EventFlag == ImGuiInputTextFlags.CallbackAlways) // VierAIfied: cursor after a spelling fix or emoji insert
             {
+                Editor.PreAlways(ref *data); // VierAIfied 1.5.0.2128: editor keys and mouse (RichChatInput)
                 if(SetFocusAt > -1)
                 {
                     if(SetFocusAt <= data->BufTextLen)
@@ -130,8 +148,10 @@ public unsafe partial class PseudoMultilineInput
                     }
                     SetFocusAt = -1;
                 }
+                ByteCap.Apply(data); // VierAIfied 1.5.0.2125: typing/paste/IME stop at the line limit
                 Atomic.Apply(ref *data);
                 SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos);
+                Editor.PostAlways(ref *data); // VierAIfied 1.5.0.2128: undo record
                 return 0;
             }
             return data->EventFlag == ImGuiInputTextFlags.CallbackCompletion ? Tab.OnCompletion(data) : 0;
@@ -185,6 +205,7 @@ public unsafe partial class PseudoMultilineInput
             }
             if(data->EventFlag == ImGuiInputTextFlags.CallbackAlways)
             {
+                Editor.PreAlways(ref *data); // VierAIfied 1.5.0.2128: editor keys and mouse (RichChatInput)
                 if(SetFocusAt > -1)
                 {
                     if(SetFocusAt <= data->BufTextLen)
@@ -194,6 +215,7 @@ public unsafe partial class PseudoMultilineInput
                     }
                     SetFocusAt = -1;
                 }
+                ByteCap.Apply(data); // VierAIfied 1.5.0.2125: typing/paste/IME stop at the line limit
                 Atomic.Apply(ref *data); // VierAIfied: auto-translate phrases act as one block
                 SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos); // VierAIfied
                 if(DoCursorLock)
@@ -297,6 +319,7 @@ public unsafe partial class PseudoMultilineInput
                 {
                     data->BufDirty = 1;
                 }
+                Editor.PostAlways(ref *data); // VierAIfied 1.5.0.2128: undo record (after the wrap pass)
                 return 0;
             }
             return 0;

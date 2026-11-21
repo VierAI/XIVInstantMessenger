@@ -26,6 +26,7 @@ public unsafe class Messenger : IDalamudPlugin
     public static Messenger P;
     public static Config C => P.Config;
     internal GameFunctions GameFunctions;
+    internal OutboundChatQueue SendQueue;
     internal WindowSystem WindowSystemMain;
     internal WindowSystem WindowSystemChat;
     internal GuiSettings GuiSettings;
@@ -54,6 +55,7 @@ public unsafe class Messenger : IDalamudPlugin
         {
             EzConfig.Migrate<Config>();
             Config = EzConfig.Init<Config>();
+            SendQueue = new(DispatchQueuedTell);
             VierAIfied.AutoTranslateWords.Preload(); // VierAIfied: warm the auto-translate list for Tab
             WindowSystemMain = new();
             WindowSystemChat = new();
@@ -85,6 +87,7 @@ public unsafe class Messenger : IDalamudPlugin
             WindowSystemMain.AddWindow(TabSystem);
             Tabs(C.Tabs);
             Svc.ClientState.Logout += ClientState_Logout;
+            Svc.ClientState.TerritoryChanged += ClearSendQueueOnTerritory;
             FontManager = new();
             RebuildTabSystems();
             ProperOnLogin.RegisterAvailable(OnLogin, true);
@@ -115,8 +118,11 @@ public unsafe class Messenger : IDalamudPlugin
         }
     }
 
+    private void ClearSendQueueOnTerritory(uint _) => SendQueue.Clear();
+
     internal void ClientState_Logout(int a, int b)
     {
+        SendQueue.Clear();
         if(C.CloseLogout)
         {
             foreach(var x in S.MessageProcessor.Chats)
@@ -152,6 +158,8 @@ public unsafe class Messenger : IDalamudPlugin
         Safe(() => PartyFunctions.Dispose());
         if(FontManager != null) Safe(() => FontManager.Dispose());
         Svc.ClientState.Logout -= ClientState_Logout;
+        Svc.ClientState.TerritoryChanged -= ClearSendQueueOnTerritory;
+        SendQueue?.Clear(false);
         ECommonsMain.Dispose();
         P = null;
     }
@@ -271,6 +279,7 @@ public unsafe class Messenger : IDalamudPlugin
     private bool spellInitDone;
     private void Tick(object framework)
     {
+        SendQueue.Tick();
         // Same text-ahead-of-keys bypass as ChatTwo.
         VierAIfied.InputQueue.PassTextAheadOfKeyEdges(PluginLog.Warning);
         if (!spellInitDone) { spellInitDone = true; // VierAIfied 1.5.0.2122: init once (Poll() re-checks the config every 2 s), not every frame
@@ -350,58 +359,83 @@ public unsafe class Messenger : IDalamudPlugin
 
     internal string SendDirectMessage(string destination, string message, bool generic = false)
     {
+        // Commands and channel windows retain their original immediate behavior and never reset the tell gap.
+        if(!FixedTellRequest.ShouldQueue(generic, message))
+            return SendDirectMessageNow(destination, message, generic);
         try
         {
-            if(Svc.ClientState.LocalPlayer == null)
-            {
-                return "Not logged in";
-            }
+            FixedTellRequest.ValidateLiteral(message);
+            VierAIfied.AutoTranslateWords.ValidateLiteralForQueue(message);
+            var parts = destination.Split('@');
+            if(parts.Length != 2 || parts[0].Contains('<') || parts[0].Contains('>'))
+                return "Select a fixed conversation recipient before queueing; input was kept.";
+            var world = ExcelWorldHelper.Get(parts[1]);
+            if(world == null || !world.Value.IsPublic)
+                return "The conversation recipient has no public home world; input was kept.";
+            var recipient = new Sender(parts[0], world.Value.RowId);
+            S.MessageProcessor.TryFindCID(recipient, out var cid);
+            var request = new FixedTellRequest(recipient.Name, world.Value.Name.ToString(), (ushort)recipient.HomeWorld, cid, message);
+            return SendQueue.Add(request); // The GUI clears input only after successful admission.
+        }
+        catch(Exception e)
+        {
+            return e.Message;
+        }
+    }
+
+    private string DispatchQueuedTell(FixedTellRequest request) => SendDirectMessageNow(request.Address, request.Message, false, request);
+
+    private string SendDirectMessageNow(string destination, string message, bool generic = false, FixedTellRequest bound = null)
+    {
+        try
+        {
+            if(Svc.ClientState.LocalPlayer == null) return "Not logged in";
             if(generic)
             {
-                var c = $"/{destination} {message}";
-                PluginLog.Verbose($"Sending command generic: {c}");
-                VierAIfied.AutoTranslateWords.Send(c);
+                VierAIfied.AutoTranslateWords.Send($"/{destination} {message}");
+                return null;
             }
+
+            // Contextual helpers never receive slash literals; use an explicit named tell instead.
+            FixedTellRequest.ValidateText(message);
+            Sender recipient;
+            if(bound != null)
+                recipient = new Sender(bound.Name, bound.WorldId);
             else
             {
-                var parts = destination.Split("@");
+                var parts = destination.Split('@');
+                if(parts.Length != 2) return "Invalid fixed tell recipient.";
                 var world = ExcelWorldHelper.Get(parts[1]);
-                var destSender = new Sender(parts[0], world.Value.RowId);
-                if(Utils.IsInForay())
-                {
-                    PluginLog.Verbose($"Sending foray message to {destination}: {message}");
-                    var result = Utils.SendTellInForay(destSender, message);
-                    if(result != null)
-                    {
-                        Notify.Error(result);
-                        return result;
-                    }
-                }
-                else
-                {
-                    var acqError = string.Empty;
-                    if(S.PartyFinderMonitor.CanSendMessage(destination))
-                    {
-                        acqError = Utils.SendReplyViaAcq(destSender, message);
-                    }
-                    else
-                    {
-                        InternalLog.Warning($"Could not send reply via acq");
-                    }
-                    if(acqError != null)
-                    {
-                        var c = $"/tell {destination} {message}";
-                        PluginLog.Verbose($"Sending command: {c}");
-                        VierAIfied.AutoTranslateWords.Send(c);
-                    }
-                }
+                if(world == null || !world.Value.IsPublic) return "Invalid tell home world.";
+                recipient = new Sender(parts[0], world.Value.RowId);
             }
-            return null;
+            if(message.TrimStart().StartsWith('/'))
+            {
+                // Passthrough-disabled slash text is literal, immediate and never counted by the queue.
+                VierAIfied.AutoTranslateWords.SendExplicitTell(destination, message);
+                return null;
+            }
+            if(Utils.IsInForay())
+                return Utils.SendTellInForay(recipient, message, bound?.ContentId ?? 0);
+
+            var acquaintance = S.PartyFinderMonitor.CanSendMessage(destination)
+                ? Utils.SendReplyViaAcq(recipient, message, bound?.ContentId ?? 0)
+                : TellSendAttempt.Unavailable;
+            return acquaintance.OrFallback(() =>
+            {
+                // Explicit recipient only; no /reply or target placeholder is retained in queued work.
+                VierAIfied.AutoTranslateWords.SendExplicitTell(destination, message);
+                return null;
+            });
+        }
+        catch(ArgumentException e)
+        {
+            return e.Message;
         }
         catch(Exception e)
         {
             e.Log();
-            return e.Message;
+            return "Tell dispatch failed; pending text was retained.";
         }
     }
 

@@ -2,12 +2,17 @@
 
 This repository is a modified version of XIV Instant Messenger (https://github.com/NightmareXIV/XIVInstantMessenger), distributed under the AGPL-3.0 (see LICENSE.md).
 
-It was modified by VierAI between 2026-10-18 and 2026-10-26. The changes are AI generated code and are not supported by the original authors. This notice is provided for section 5(a) of the AGPL-3.0.
+It was modified by VierAI between 2026-10-18 and 2026-10-28. The changes are AI generated code and are not supported by the original authors. This notice is provided for section 5(a) of the AGPL-3.0.
 
 Files changed relative to upstream commit 93da4ef (the `upstream-pin` branch); the full history of every change is in this repository's git log:
 
 - Messenger/Configuration/Config.cs (changed)
 - Messenger/Gui/ChatWindow.cs (changed)
+- Messenger/RichChatInput/ (added; 1.5.0.2128: RichInput.cs, RichState.cs, RichWords.cs, LICENSE and VERSION, an unmodified pinned copy of the RichChatInput repository, a separate MIT-licensed work written from scratch for VierAI and not derived from this program; see "Third-party code" below), Messenger/Gui/PseudoMultilineInput.cs (changed; 1.5.0.2128: both inputs run the RichChatInput editor in their input callbacks for triple-click, Shift+click, Ctrl+Delete, undo/redo, the right-click Cut/Copy/Paste/Select All menu, drag and drop and the word drag), Messenger/Gui/ChatWindow.cs (changed; 1.5.0.2128: the single-message length bar is drawn by RichChatInput with its 80% byte count) and Messenger/Messenger.csproj (changed; ships RichChatInput-LICENSE.txt), AI generated code
+- Messenger/VierAIfied/WordBounds.cs and Messenger/VierAIfied/WordDragSelect.cs (added in 1.5.0.2127, removed in 1.5.0.2128: the word drag is now part of RichChatInput)
+- Messenger/VierAIfied/InputScrollJump.cs (added), Messenger/Gui/PseudoMultilineInput.cs, Messenger/Gui/ChatWindow.cs and Messenger/MessageHistory.cs (changed; 1.5.0.2126: focus, a typing or editing key, an edit, Enter or the Send button in the message input sets the history's scroll-down countdown to 3 frames, so the newest message shows; a scrolled-up history is not moved otherwise, AI generated code)
+- Messenger/VierAIfied/InputByteCap.cs (added), Messenger/Gui/PseudoMultilineInput.cs and Messenger/Gui/ChatWindow.cs (changed; 1.5.0.2125: the message input stops at the line byte limit used by the length bar and the Enter check; typed or pasted bytes past it are removed in the input callback on a whole-character boundary; off with the message splitter, AI generated code)
+- Messenger/VierAIfied/LimitBarColour.cs (added) and Messenger/Gui/ChatWindow.cs (changed; 1.5.0.2123: the message length bar fill goes white > yellow at 75% > red at 90% of the 500-byte line, instead of the theme colour turning red only past the limit; 1.5.0.2124: solid white up to 50% before the blend starts, AI generated code)
 - Messenger/VierAIfied/ChatSelect.cs (added; 1.5.0.2118: click-and-drag message selection in the message log, Ctrl+C and right-click Copy selection, AI generated code)
 - Messenger/VierAIfied/DragSelection.cs (added in 1.5.0.2118, removed in 1.5.0.2119: replaced by TextSelection.cs)
 - Messenger/VierAIfied/TextSelection.cs (added; 1.5.0.2119: character-level selection within and across messages, per-URL hit test for Copy link, AI generated code)
@@ -48,7 +53,6 @@ Files changed relative to upstream commit 93da4ef (the `upstream-pin` branch); t
 - Messenger/VierAIfied/AtomicPhrases.cs (added: auto-translate phrases in the input act as one block; same file as in the VierAI-fied Chat 2)
 - Messenger/VierAIfiedMigration.cs (added)
 - README.md (changed)
-- TODO.md (added)
 
 ## Shared settings files
 
@@ -63,3 +67,7 @@ Files changed relative to upstream commit 93da4ef (the `upstream-pin` branch); t
 
 ## Third-party components added by VierAI
 WeCantSpell.Hunspell 7.0.1 (MPL-1.1/GPL-2.0/LGPL-2.1, used under LGPL-2.1-or-later as an unmodified library) and the SCOWL en_US Hunspell dictionary (BSD-style, Kevin Atkinson and others). SixLabors.ImageSharp is an upstream dependency under the Six Labors Split License (Apache-2.0 for open-source use). Full notices: Messenger/VierAIfied/Dictionaries/THIRD-PARTY-NOTICES.txt and en_US-LICENSE.txt (both shipped in the release zip).
+
+## Third-party code
+
+Messenger/RichChatInput/ is a pinned copy of RichChatInput 1.0.0 (MIT License, Copyright (c) 2026 VierAI; the licence text is in Messenger/RichChatInput/LICENSE and is shipped as RichChatInput-LICENSE.txt). It is compiled into the plugin as source; the copy in this repository is the complete source used for the build. AI generated code.

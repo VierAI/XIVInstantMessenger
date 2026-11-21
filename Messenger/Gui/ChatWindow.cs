@@ -340,19 +340,21 @@ public unsafe class ChatWindow : Window
                             {
                                 ImGui.PushStyleColor(ImGuiCol.Text, Cust.ColorFromTitle);
                                 Utils.DrawWrappedText($"From {message.OverrideName?.Split("@")[0] ?? subjectNoWorld}");
+                                VierAIfied.ChatSelect.Advance(1); // gap so copy inserts a newline before the body
                                 ImGui.PopStyleColor();
                             }
                             else
                             {
                                 ImGui.PushStyleColor(ImGuiCol.Text, Cust.ColorToTitle);
                                 Utils.DrawWrappedText($"From {message.OverrideName?.Split("@")[0] ?? me}");
+                                VierAIfied.ChatSelect.Advance(1); // gap so copy inserts a newline before the body
                                 ImGui.PopStyleColor();
                             }
                         }
                         ImGuiHelpers.ScaledDummy(new Vector2(20f, 1f));
                         ImGui.SameLine(0, 0);
                         ImGui.PushStyleColor(ImGuiCol.Text, message.IsIncoming ? Cust.ColorFromMessage : Cust.ColorToMessage);
-                        message.Draw("[{timestamp}] ", "", () => PostMessageFunctionsShared(message));
+                        message.Draw($"[{timestamp}] ", "", () => PostMessageFunctionsShared(message));
                         PostMessageFunctions(message);
                         ImGui.PopStyleColor();
                     }
@@ -369,23 +371,27 @@ public unsafe class ChatWindow : Window
             }
             ImGui.PopStyleVar();
             // VierAIfied: drag selection mouse handling, Ctrl+C, right-click snapshot.
-            // 1.5.0.2120: copies are whole lines, "[time] Name: text", for every message the selection touches.
-            SelectState.EndFrame(C.VierAIDragSelect, MessageHistory.Messages, m => m.GUID,
-                m => m.IsSystem ? "" : VierAIfiedShared.TextSelection.LinePrefix(
-                    DateTimeOffset.FromUnixTimeMilliseconds(m.Time).ToLocalTime().ToString(C.MessageTimestampFormat),
-                    m.OverrideName?.Split("@")[0] ?? (m.IsIncoming ? subjectNoWorld : me), m.XivChatType == XivChatType.CustomEmote));
+            // AI generated code: prefix characters are copied only when highlighted.
+            SelectState.EndFrame(C.VierAIDragSelect, MessageHistory.Messages, m => m.GUID);
+            // VierAIfied 1.5.0.2130: a mouse-wheel scroll up over the history (hovered, focus not needed) holds it
+            // where the user put it; auto-scroll resumes once they are back at the bottom (VierAIfied/ScrollHold.cs).
+            MessageHistory.Hold.Update();
             if(MessageHistory.DoScroll > 0)
             {
                 MessageHistory.DoScroll--;
-                ImGui.SetScrollHereY();
+                if(!MessageHistory.Hold.Held) ImGui.SetScrollHereY();
+                else MessageHistory.DoScroll = 0;
             }
-            if(C.PMLScrollDown && C.PMLEnable && Input.IsInputActive)
+            if(C.PMLScrollDown && C.PMLEnable && Input.IsInputActive && !MessageHistory.Hold.Held)
             {
                 ImGui.SetScrollHereY();
             }
             // VierAI-fied: floating scroll-to-bottom button (AI generated code).
             if(global::Messenger.VierAIfied.ScrollToBottomButton.Draw($"ChatChildToBottom{subject}"))
+            {
+                MessageHistory.Hold.Release();
                 MessageHistory.Scroll();
+            }
             ImGui.EndChild();
             var isCmd = C.CommandPassthrough && Input.SinglelineText.Trim().StartsWith("/");
             var cursor = ImGui.GetCursorPosY();
@@ -398,7 +404,11 @@ public unsafe class ChatWindow : Window
                 ImGui.PushStyleColor(ImGuiCol.FrameBg, ImGui.GetStyle().Colors[(int)ImGuiCol.TitleBgActive] with { W = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg].W });
             }
             var cur = ImGui.GetCursorPosY();
+            Input.ByteCap.Cap = C.SplitterEnable ? -1 : Utils.GetLength(tellTarget, "").max; // VierAIfied 1.5.0.2125: same cap as the bar and the Enter check
             Input.Draw();
+            // VierAIfied 1.5.0.2126: focus, a keystroke or Enter in the input jumps the history to the newest message
+            // (all input modes, independent of "Keep history scrolled down when typing reply").
+            if(Input.ScrollJump.Take() | Input.EnterWasPressed()) MessageHistory.JumpToLatest();
             if(C.UseAutoSave)
             {
                 if(Input.IsInputActive)
@@ -513,7 +523,7 @@ public unsafe class ChatWindow : Window
                 {
                     var bytes = Utils.GetLength(tellTarget, x);
                     var fraction = (float)bytes.current / (float)bytes.max;
-                    ImGui.PushStyleColor(ImGuiCol.PlotHistogram, fraction > 1f ? ImGuiColors.DalamudRed : Cust.ColorGeneric);
+                    ImGui.PushStyleColor(ImGuiCol.PlotHistogram, VierAIfied.LimitBarColour.For(bytes.current + 500 - bytes.max)); // VierAIfied 1.5.0.2123: white > yellow (75%) > red (90%)
                     ImGui.ProgressBar(fraction, new Vector2(ImGui.GetContentRegionAvail().X, 3f), "");
                     ImGui.PopStyleColor();
                 }
@@ -533,11 +543,10 @@ public unsafe class ChatWindow : Window
             else
             {
 
-                var bytes = Utils.GetLength(tellTarget, Input.SinglelineText);
-                var fraction = (float)bytes.current / (float)bytes.max;
-                ImGui.PushStyleColor(ImGuiCol.PlotHistogram, fraction > 1f ? ImGuiColors.DalamudRed : Cust.ColorGeneric);
-                ImGui.ProgressBar(fraction, new Vector2(ImGui.GetContentRegionAvail().X, 3f), "");
-                ImGui.PopStyleColor();
+                // VierAIfied 1.5.0.2129: the RichChatInput length bar counts only the typed message against the bytes
+                // left after the hidden "/tell Name@World " prefix (empty input = 0, full = the usable limit).
+                var bar = VierAIfied.TellLengthBar.For(tellTarget, Input.SinglelineText);
+                Input.Editor.DrawLengthBar(ImGui.GetContentRegionAvail().X, bar.used, bar.usable, "usable bytes");
             }
             ImGui.SetWindowFontScale(1);
             if(MessageHistory != null && Utils.IsInForay())
@@ -685,6 +694,7 @@ public unsafe class ChatWindow : Window
             bool SendMessage(string subject, bool? generic = null)
             {
                 if(!EzThrottler.Check("SendMessage")) return false;
+                MessageHistory.JumpToLatest(); // VierAIfied 1.5.0.2126: the Send button too
                 remainder ??= "";
                 var ret = false;
                 string trimmed;

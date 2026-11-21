@@ -1,4 +1,4 @@
-﻿using ECommons.GameHelpers;
+using ECommons.GameHelpers;
 using Messenger.Configuration;
 using Messenger.Gui;
 using System.IO;
@@ -14,6 +14,7 @@ public partial class MessageHistory
     internal List<SavedMessage> LoadedMessages;
     internal ChatWindow ChatWindow;
     internal volatile int DoScroll = 0;
+    internal readonly VierAIfied.ScrollHold Hold = new(); // VierAIfied 1.5.0.2130
     internal volatile bool LogLoaded = false;
     internal string LogFile;
     private int? SetFocus = null;
@@ -34,6 +35,14 @@ public partial class MessageHistory
     internal void Scroll()
     {
         DoScroll = 10;
+    }
+
+    // VierAIfied 1.5.0.2126: input focus, typing or a send shows the newest message for the next few frames.
+    // Shorter than Scroll() so a scroll up right after a keystroke is not held back for long.
+    internal void JumpToLatest()
+    {
+        Hold.Release(); // VierAIfied 1.5.0.2130: typing or sending asks for the newest message
+        if(DoScroll < 3) DoScroll = 3;
     }
 
     private void Init()

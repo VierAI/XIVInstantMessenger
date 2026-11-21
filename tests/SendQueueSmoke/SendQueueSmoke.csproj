@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Messenger/Services/OutboundChatQueue.cs" Link="OutboundChatQueue.cs" />
+    <Compile Include="../../Messenger/Services/FixedTellRequest.cs" Link="FixedTellRequest.cs" />
+    <Compile Include="../../Messenger/VierAIfied/AutoTranslateWords.Send.cs" Link="AutoTranslateWords.Send.cs" />
+  </ItemGroup>
+</Project>

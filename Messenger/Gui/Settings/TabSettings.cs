@@ -13,6 +13,17 @@ internal class TabSettings
                     var logFolder = Utils.GetLogStorageFolder();
                     ShellStart(logFolder);
                 }
+                ImGui.SetNextItemWidth(120f);
+                ImGui.InputInt("Ordinary tell gap (ms)", ref C.OutgoingChatGapMs);
+                C.OutgoingChatGapMs = Math.Clamp(C.OutgoingChatGapMs, 500, 10000);
+                ImGuiEx.TextWrapped("Only ordinary messages in fixed-recipient tell windows are queued. Slash commands and channel windows are immediate and do not count toward the gap. Default 2500 ms is not a verified server limit. Capacity: 32 messages / 16 KiB. After two minutes, confirm pending tells before sending. Logout or territory changes clear them.");
+                ImGui.TextUnformatted($"Pending tells: {P.SendQueue.Count} / 32 ({P.SendQueue.RetainedBytes} bytes)" + (P.SendQueue.Paused ? " (paused)" : ""));
+                if(ImGui.Button("Clear pending tells")) P.SendQueue.Clear();
+                if(P.SendQueue.Paused)
+                {
+                    ImGui.SameLine();
+                    if(ImGui.Button("Confirm/retry pending tells")) P.SendQueue.Retry();
+                }
                 ImGui.Checkbox("Enable context menu integration", ref C.ContextMenuEnable);
                 ImGui.Indent();
                 ImGui.SetNextItemWidth(60f);

@@ -192,6 +192,22 @@ public sealed class TextSelection
         }
     }
 
+    /// <summary>Each message's drawn plain text, rebuilt from recorded pieces. Gaps in character offsets become newlines.</summary>
+    public Dictionary<Guid, string> DrawnTexts()
+    {
+        var parts = new Dictionary<Guid, System.Text.StringBuilder>();
+        foreach (var s in segs)
+        {
+            if (!parts.TryGetValue(s.Id, out var sb)) parts[s.Id] = sb = new System.Text.StringBuilder();
+            while (sb.Length < s.Start) sb.Append('\n');
+            if (sb.Length > s.Start) continue; // overlapping piece (should not happen)
+            sb.Append(s.Src, s.SrcStart, s.Len);
+        }
+        var d = new Dictionary<Guid, string>(parts.Count);
+        foreach (var (k, v) in parts) d[k] = v.ToString();
+        return d;
+    }
+
     /// <summary>Plain text of the selection: one line per message, partial first and last messages. linePrefix (for
     /// example "Name: ") is added to a message only when the selection spans several messages and starts at its beginning.</summary>
     /// <param name="prefixEvery">1.5.0.2120: put linePrefix ("[12:34] Name: ") in front of every message the selection touches,

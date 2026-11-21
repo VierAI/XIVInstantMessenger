@@ -5,7 +5,7 @@
 // the pointer position before the window begins, in both the single-window and the tabbed layout), so a drag there
 // always selects; the title bar and the rest of the window still move it. Ctrl+C copies (and is kept from the game);
 // the existing right-click message menu gets "Copy link" for the web address under the mouse and "Copy selection".
-// 1.5.0.2120: copies are whole lines: every message the selection touches is copied with its "[time] Name: " prefix.
+// AI generated code: clipboard text follows the highlighted character range, including only selected prefix text.
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -42,7 +42,6 @@ internal sealed class ChatSelect
         var size = ImGui.GetItemRectSize();
         recorder.AddSeg(new TextSelection.Seg(recMsg, recBase, text, 0, text.Length, min.X, min.Y, size.X, size.Y));
         recBase += text.Length;
-        recOwner.prefixLen[recMsg] = recOwner.prefixLen.GetValueOrDefault(recMsg) + text.Length;
     }
 
     internal static void Rec(string line, int start, int len, int lineOfs)
@@ -117,17 +116,12 @@ internal sealed class ChatSelect
 
     internal static bool PointerInRect(Vector2 m, Vector2 a, Vector2 b) => m.X >= a.X && m.X < b.X && m.Y >= a.Y && m.Y < b.Y;
 
-    /// <summary>1.5.0.2120: the plain-text message path draws this literal in front of the text (ChatWindow, non-IRC); the copy
-    /// prefix already has the real timestamp, so it is dropped from copies.</summary>
-    internal const string DrawnTimestampLead = "[{timestamp}] ";
-
     internal readonly TextSelection Sel = new();
     internal bool MouseNearText;
     internal string? MenuText;
     internal int MenuCount;
     internal string? MenuLink;
     private int fromChar, toChar;
-    private readonly Dictionary<Guid, int> prefixLen = new();
     private bool rowSelected;
 
     private static float PadX => 12f * ImGuiHelpers.GlobalScale;
@@ -138,7 +132,6 @@ internal sealed class ChatSelect
     {
         Sel.BeginFrame();
         segFrame = ImGui.GetFrameCount();
-        prefixLen.Clear();
         recorder = null;
         recOwner = null;
         ClickOnRelease = on;
@@ -180,43 +173,14 @@ internal sealed class ChatSelect
         }
     }
 
-    /// <summary>The drawn text of every message this frame, rebuilt from the recorded pieces (gaps are line breaks).</summary>
-    private Dictionary<Guid, string> DrawnTexts()
+    /// <summary>Copy exactly the recorded, highlighted characters without synthesizing metadata.</summary>
+    private string CopyText<T>(IReadOnlyList<T> items, Func<T, Guid> id, out int lines)
     {
-        var parts = new Dictionary<Guid, System.Text.StringBuilder>();
-        foreach(var s in Sel.Segs)
-        {
-            if(!parts.TryGetValue(s.Id, out var sb)) parts[s.Id] = sb = new System.Text.StringBuilder();
-            while(sb.Length < s.Start) sb.Append('\n');
-            if(sb.Length > s.Start) continue; // overlapping piece (should not happen)
-            sb.Append(s.Src, s.SrcStart, s.Len);
-        }
-        var d = new Dictionary<Guid, string>(parts.Count);
-        foreach(var (k, v) in parts) d[k] = v.ToString();
-        return d;
+        var texts = Sel.DrawnTexts();
+        return Sel.BuildText(items, id, m => texts.GetValueOrDefault(id(m)) ?? "", out lines);
     }
 
-    /// <summary>1.5.0.2121: copy text. Drawn prefix pieces (timestamp, name) are part of the selection offsets, but the copy keeps
-    /// the 1.5.0.2120 format (linePrefix + message text), so offsets are shifted past each message's drawn prefix first.
-    /// A selection starting on a timestamp or name copies that line whole.</summary>
-    private string CopyText<T>(IReadOnlyList<T> items, Func<T, Guid> id, Func<T, string> linePrefix, out int lines)
-    {
-        var texts = DrawnTexts();
-        if(Sel.Anchor is not { } a || Sel.End is not { } e) { lines = 0; return ""; }
-        TextSelection.Pos Shift(TextSelection.Pos p) => new(p.Id, Math.Max(0, p.Char - prefixLen.GetValueOrDefault(p.Id)));
-        string Body(T m)
-        {
-            var g = id(m);
-            var t = texts.GetValueOrDefault(g) ?? "";
-            var n = Math.Min(prefixLen.GetValueOrDefault(g), t.Length);
-            return n > 0 ? t[n..] : t;
-        }
-        Sel.Set(Shift(a), Shift(e));
-        try { return Sel.BuildText(items, id, Body, out lines, linePrefix, true, DrawnTimestampLead); }
-        finally { Sel.Set(a, e); }
-    }
-
-    internal void EndFrame<T>(bool on, IReadOnlyList<T> items, Func<T, Guid> id, Func<T, string> linePrefix)
+    internal void EndFrame<T>(bool on, IReadOnlyList<T> items, Func<T, Guid> id)
     {
         recorder = null;
         recOwner = null;
@@ -250,12 +214,12 @@ internal sealed class ChatSelect
         if(hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
         {
             MenuLink = null; MenuText = null;
-            var texts = DrawnTexts();
+            var texts = Sel.DrawnTexts();
             if(TextSelection.Hit(segs, mouse.X, mouse.Y, Measure, false) is { } at && texts.TryGetValue(at.Id, out var mt))
                 MenuLink = TextSelection.UrlAt(mt, at.Char);
             if(Sel.HasSelection)
             {
-                var t = CopyText(items, id, linePrefix, out var n);
+                var t = CopyText(items, id, out var n);
                 MenuText = t.Length > 0 ? t : null;
                 MenuCount = n;
             }
@@ -275,7 +239,7 @@ internal sealed class ChatSelect
             CopyKeyGuard.MarkCopyable();
             if(io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.C, false))
             {
-                var t = CopyText(items, id, linePrefix, out _);
+                var t = CopyText(items, id, out _);
                 if(t.Length > 0) ImGui.SetClipboardText(t);
             }
             else if(winFoc && ImGui.IsKeyPressed(ImGuiKey.Escape, false))
