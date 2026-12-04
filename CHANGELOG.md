@@ -34,6 +34,10 @@ Cumulative list of changes from upstream XIV Instant Messenger. Updated as chang
 
 ## Fixes
 
+- Faster hover fade-in (1.5.0.2138): The chat window fades back in faster when it is hovered or focused. The slow fade-out when the mouse leaves is unchanged. A separate fade-in speed is in Style settings (AI generated code)
+
+- Vertical tab fade (1.5.0.2137): Selected and unread tabs in the vertical tab list now fade with the window when it is unfocused (AI generated code)
+
 - Spell check suggestion popup stays on screen: when the input is near the bottom of the screen it opens above the word instead of below, and it is always kept inside the game window, left and right too (AI generated code); the Tab completion list flips below the input when there is no room above (AI generated code)
 
 - More responsive typing: typed characters no longer wait in the one-key-per-frame queue, so fast typing and frame hitches no longer delay or drop letters; editing keys and shortcuts (Backspace, arrows, Alt channel hotkeys) still get their own frame

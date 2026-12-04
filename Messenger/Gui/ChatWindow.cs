@@ -207,17 +207,17 @@ public unsafe class ChatWindow : Window
             if(ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
             {
                 Unread = false;
-                Transparency = Math.Min(C.TransMax, Transparency + C.TransDelta);
+                Transparency = VierAIfied.TransFade.Step(Transparency, true, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
             }
             else
             {
                 if(!C.DisallowTransparencyHovered && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByPopup))
                 {
-                    Transparency = Math.Min(C.TransMax, Transparency + C.TransDelta);
+                    Transparency = VierAIfied.TransFade.Step(Transparency, true, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
                 }
                 else
                 {
-                    Transparency = Math.Max(C.TransMin, Transparency - C.TransDelta);
+                    Transparency = VierAIfied.TransFade.Step(Transparency, false, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
                 }
             }
             if(VierAIfied.FocusGuard.SendBackIfAppearingWhileBusy()) BringToFront = false;

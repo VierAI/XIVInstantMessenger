@@ -6,7 +6,7 @@
         <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
         <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
         <Authors>NightmareXIV</Authors>
-        <Version>1.5.0.2136</Version>
+        <Version>1.5.0.2138</Version>
         <RepositoryUrl>https://github.com/VierAI/XIVInstantMessenger</RepositoryUrl>
         <RepoUrl>https://github.com/VierAI/XIVInstantMessenger</RepoUrl>
         <AssemblyName>MessengerVierAIfied</AssemblyName>

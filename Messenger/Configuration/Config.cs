@@ -41,6 +41,7 @@ public class Config : IEzConfig
     public float TransMin = 0.5f;
     public float TransMax = 1f;
     public float TransDelta = 0.02f;
+    public float TransDeltaIn = 0.08f;
     public bool WindowCascading = false;
     public int WindowCascadingX = 100;
     public int WindowCascadingY = 100;

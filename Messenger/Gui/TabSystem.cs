@@ -88,17 +88,17 @@ internal class TabSystem : Window
         VierAIfied.FocusGuard.SendBackIfAppearingWhileBusy();
         if(ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
         {
-            Transparency = Math.Min(C.TransMax, Transparency + C.TransDelta);
+            Transparency = VierAIfied.TransFade.Step(Transparency, true, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
         }
         else
         {
             if(!C.DisallowTransparencyHovered && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByPopup))
             {
-                Transparency = Math.Min(C.TransMax, Transparency + C.TransDelta);
+                Transparency = VierAIfied.TransFade.Step(Transparency, true, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
             }
             else
             {
-                Transparency = Math.Max(C.TransMin, Transparency - C.TransDelta);
+                Transparency = VierAIfied.TransFade.Step(Transparency, false, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
             }
         }
         if(!C.VerticalTabs)
@@ -174,13 +174,15 @@ internal class TabSystem : Window
                             ImGui.TableNextRow();
                             if(SelectedWindowforVerticalTabs == w)
                             {
-                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetStyle().Colors[(int)ImGuiCol.TabActive].ToUint());
-                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetStyle().Colors[(int)ImGuiCol.TabActive].ToUint());
+                                var selected = VierAIfied.TabFade.ToUint(ImGui.GetStyle().Colors[(int)ImGuiCol.TabActive], ImGui.GetStyle().Alpha);
+                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, selected);
+                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, selected);
                             }
                             else if(w.Unread)
                             {
-                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGuiCol.TableRowBg.GetFlashColor(w.Cust).ToUint());
-                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGuiCol.TableRowBg.GetFlashColor(w.Cust).ToUint());
+                                var unread = VierAIfied.TabFade.ToUint(ImGuiCol.TableRowBg.GetFlashColor(w.Cust), ImGui.GetStyle().Alpha);
+                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, unread);
+                                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, unread);
                             }
                             ImGui.TableNextColumn();
 

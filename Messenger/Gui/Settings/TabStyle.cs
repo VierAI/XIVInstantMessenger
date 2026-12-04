@@ -45,8 +45,11 @@ internal class TabStyle
         ImGui.DragFloat("Focused or hovered windown transparency", ref C.TransMax, 0.01f, 0f, 1f);
         C.TransMax.ValidateRange(C.TransMin, 1f);
         ImGui.SetNextItemWidth(50f);
-        ImGui.DragFloat("Transparency change delta, per frame", ref C.TransDelta, 0.001f, 0f, 1f);
+        ImGui.DragFloat("Transparency fade-out delta, per frame", ref C.TransDelta, 0.001f, 0f, 1f);
         C.TransDelta.ValidateRange(0f, 1f);
+        ImGui.SetNextItemWidth(50f);
+        ImGui.DragFloat("Transparency fade-in delta, per frame", ref C.TransDeltaIn, 0.001f, 0f, 1f);
+        C.TransDeltaIn.ValidateRange(0f, 1f);
         ImGui.Checkbox("Disable transparency changes on hover", ref C.DisallowTransparencyHovered);
 
         ImGui.SetNextItemWidth(120f);
