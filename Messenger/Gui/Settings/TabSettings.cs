@@ -13,17 +13,6 @@ internal class TabSettings
                     var logFolder = Utils.GetLogStorageFolder();
                     ShellStart(logFolder);
                 }
-                ImGui.SetNextItemWidth(120f);
-                ImGui.InputInt("Ordinary tell gap (ms)", ref C.OutgoingChatGapMs);
-                C.OutgoingChatGapMs = Math.Clamp(C.OutgoingChatGapMs, 500, 10000);
-                ImGuiEx.TextWrapped("Only ordinary messages in fixed-recipient tell windows are queued. Slash commands and channel windows are immediate and do not count toward the gap. Default 2500 ms is not a verified server limit. Capacity: 32 messages / 16 KiB. After two minutes, confirm pending tells before sending. Logout or territory changes clear them.");
-                ImGui.TextUnformatted($"Pending tells: {P.SendQueue.Count} / 32 ({P.SendQueue.RetainedBytes} bytes)" + (P.SendQueue.Paused ? " (paused)" : ""));
-                if(ImGui.Button("Clear pending tells")) P.SendQueue.Clear();
-                if(P.SendQueue.Paused)
-                {
-                    ImGui.SameLine();
-                    if(ImGui.Button("Confirm/retry pending tells")) P.SendQueue.Retry();
-                }
                 ImGui.Checkbox("Enable context menu integration", ref C.ContextMenuEnable);
                 ImGui.Indent();
                 ImGui.SetNextItemWidth(60f);
@@ -108,9 +97,6 @@ internal class TabSettings
                     ImGui.Checkbox("If emote or trade command is used, attempt to target receiver first", ref C.AutoTarget);
                 }
                 ImGui.Checkbox("Left click on message to open first web link in it", ref C.ClickToOpenLink);
-                ImGui.Checkbox("Drag to select and copy messages (Ctrl+C or right-click > Copy selection; a plain click still opens links, dragging empty space still moves the window)", ref C.VierAIDragSelect); // VierAIfied
-                ImGui.Checkbox("Check spelling in the message input (hover over or right-click a marked word for suggestions)", ref C.VierAISpellCheck); // VierAIfied
-                if(C.VierAISpellCheck) VierAIfiedShared.SpellChecker.DrawSettings(); // VierAIfied: squiggle style, colour, ignored words (shared)
                 ImGui.Checkbox("Don't bring appearing chat window to front if text input is active", ref C.NoBringWindowToFrontIfTyping);
                 ImGuiEx.TextV("Incoming tell sound:");
                 ImGui.SameLine();

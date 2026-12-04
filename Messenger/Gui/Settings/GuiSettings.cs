@@ -10,6 +10,7 @@ internal class GuiSettings : Window
     internal readonly TabSettings TabSettings = new();
     internal readonly TabStyle TabStyle = new();
     internal readonly TabFonts TabFonts = new();
+    internal readonly TabVierAI TabVierAI = new();
     internal readonly TabIndividual TabIndividual = new();
     internal readonly TabDebug TabDebug = new();
 
@@ -22,10 +23,15 @@ internal class GuiSettings : Window
         };
     }
 
+    private bool SelectVierAITab;
+
     public override void Draw()
     {
         PatreonBanner.DrawRight();
-        ImGuiEx.EzTabBar("MessengerBar", PatreonBanner.Text,
+        var openTab = SelectVierAITab ? "VierAI" : null;
+        SelectVierAITab = false;
+        ImGuiEx.EzTabBar("MessengerBar", PatreonBanner.Text, openTab,
+            ("VierAI", TabVierAI.Draw, null, true),
             ("History", TabHistory.Draw, null, true),
             ("Engagements", TabEngagement.Draw, null, true),
             ("Settings", TabSettings.Draw, null, true),
@@ -42,6 +48,13 @@ internal class GuiSettings : Window
     public override void OnOpen()
     {
         base.OnOpen();
+        // First open after this version: land on VierAI so the new tab is visible.
+        // After that, EzTabBar/ImGui keeps whichever tab the user last picked.
+        if(!C.VierAISettingsTabSeen)
+        {
+            SelectVierAITab = true;
+            C.VierAISettingsTabSeen = true;
+        }
     }
 
     public override void OnClose()

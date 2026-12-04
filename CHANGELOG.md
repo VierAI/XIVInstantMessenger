@@ -4,6 +4,8 @@ Cumulative list of changes from upstream XIV Instant Messenger. Updated as chang
 
 ## Features
 
+- VierAI settings tab (1.5.0.2139): every setting added by this fork now lives in its own VierAI tab, first in the settings window: window fade-in speed (from Style), drag-to-select and copy, spell check and its marking options, and the outgoing tell gap with the pending-tell controls (from Settings > General and Settings). The first time the settings window opens after this version, it starts on that tab; later opens keep the tab you last used. Settings and saved values are unchanged (AI generated code)
+
 - Final tell-payload safety (1.5.0.2133): validate sanitized, unwrapped bytes and evaluated auto-translate semantics before each contextual tell send, with an admission-time check too. Converted slash commands are rejected without sending or automatic fallback; explicit tells verify their fixed prefix. Valid auto-translate payloads stay intact. Release builds disable debug symbols in the plugin and its UI dependency; package verification decodes embedded debug document names rather than relying on raw string scans (AI generated code)
 
 - Fixed-recipient tell queue (1.5.0.2132): only ordinary messages from tell windows are queued. Slash commands and other channels stay immediate and do not reset the tell gap. Recipients are captured before admission. Capacity is 32 messages / 16 KiB, with visible rejection that keeps input; messages over two minutes old wait for confirmation. Literal slash/control text cannot enter contextual tell interpreters; failed acquaintance sends remain pending without an automatic fallback. The initial debug-path handling is superseded by the symbol-free Release build in 1.5.0.2133 (AI generated code)
