@@ -34,11 +34,12 @@ public unsafe partial class PseudoMultilineInput
     private readonly VierAIfied.TabCompletion Tab = new(); // slash command Tab completion (VierAIfied/TabCompletion.cs)
     private readonly VierAIfied.HistoryNavigator History = new(); // Up/Down recall of sent messages, per tab (VierAIfied/InputHistory.cs)
     internal void AddHistory(string text) => History.Add(text); // VierAIfied
-    internal void ClearHistory() => History.Clear(); // VierAIfied
+    internal void ClearHistory() { History.Clear(); QS.Close(); } // VierAIfied: window/tab closed
     private readonly VierAIfiedShared.SpellCheckBox Spell = new(); // spell checker (VierAIfied/SpellCheck*.cs)
     private int SpellCursor = -1;
     private readonly VierAIfiedShared.AtomicPhrases Atomic = new(); // auto-translate phrases act as one block (VierAIfied/AtomicPhrases.cs)
     internal readonly VierAIfied.InputByteCap ByteCap = new(); // VierAIfied 1.5.0.2125: hard stop at the line limit (VierAIfied/InputByteCap.cs)
+    internal readonly VierAIfied.QuickSymbolsSlot QS = new(); // VierAIfied 1.5.0.2141: Quick Symbols picks are typed here (VierAIfied/QuickSymbolsBridge.cs)
     internal readonly VierAIfied.InputScrollJump ScrollJump = new(); // VierAIfied 1.5.0.2126: focus/typing/send shows the newest message (VierAIfied/InputScrollJump.cs)
 
     // VierAIfied 1.5.0.2128: the shared RichChatInput editor (MIT licence, source copy in Messenger/RichChatInput) in engine
@@ -88,6 +89,11 @@ public unsafe partial class PseudoMultilineInput
             Text = Text.Replace("\n", " ");
         }
         if(Spell.TakeReplacement(ref Text, out var spellCursor)) SetFocusAt = spellCursor; // VierAIfied: picked spelling suggestion
+        else if(QS.TakeInsert(ref Text, MaxLength, ByteCap.Cap, out var qsCursor)) // VierAIfied 1.5.0.2141: picked Quick Symbols symbol
+        {
+            if(ImGuiP.GetActiveID() == ImGui.GetID($"##{Label}")) ImGuiP.ClearActiveID(); // let ImGui re-read edited Text if still active
+            SetFocusAt = qsCursor;
+        }
         var width = Width ?? ImGui.GetContentRegionAvail().X;
         ImGui.SetNextItemWidth(width);
         Editor.Begin($"##{Label}", false); // VierAIfied 1.5.0.2128
@@ -97,6 +103,7 @@ public unsafe partial class PseudoMultilineInput
         ByteCap.Sync(Text); // VierAIfied 1.5.0.2125
         if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
+        QS.AfterInput(IsInputActive); // VierAIfied 1.5.0.2141
         Spell.AfterInput(Text, C.VierAISpellCheck, false, $"##{Label}", IsInputActive ? SpellCursor : -1);
         Spell.DrawPopup();
         Editor.DrawMenu(Spell.RightClickConsumed); // VierAIfied 1.5.0.2128
@@ -112,6 +119,11 @@ public unsafe partial class PseudoMultilineInput
         FrameCharsProcessed = 0;
         EnterPress = null;
         if(Spell.TakeReplacement(ref Text, out var spellCursor)) SetFocusAt = spellCursor; // VierAIfied: picked spelling suggestion
+        else if(QS.TakeInsert(ref Text, MaxLength, ByteCap.Cap, out var qsCursor)) // VierAIfied 1.5.0.2141: picked Quick Symbols symbol
+        {
+            if(ImGuiP.GetActiveID() == ImGui.GetID($"##{Label}")) ImGuiP.ClearActiveID(); // let ImGui re-read edited Text if still active
+            SetFocusAt = qsCursor;
+        }
         var width = Width ?? ImGui.GetContentRegionAvail().X;
         TextWidth = width - ImGui.GetStyle().FramePadding.X * 2;
         var newlines = Text.Split("\n").Length;
@@ -124,6 +136,7 @@ public unsafe partial class PseudoMultilineInput
         ByteCap.Sync(Text); // VierAIfied 1.5.0.2125
         if(SetFocusAt > -1) ImGui.SetKeyboardFocusHere(-1);
         IsInputActive = ImGui.IsItemActive();
+        QS.AfterInput(IsInputActive); // VierAIfied 1.5.0.2141
         Spell.AfterInput(Text, C.VierAISpellCheck, true, $"##{Label}", IsInputActive ? SpellCursor : -1); // VierAIfied
         Tab.AfterInput(IsInputActive, Text);
         DrawEmojiPopup();
@@ -150,6 +163,7 @@ public unsafe partial class PseudoMultilineInput
                 }
                 ByteCap.Apply(data); // VierAIfied 1.5.0.2125: typing/paste/IME stop at the line limit
                 Atomic.Apply(ref *data);
+                QS.Remember(data->CursorPos, data->SelectionStart, data->SelectionEnd); // VierAIfied 1.5.0.2141: caret and selection for Quick Symbols
                 SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos);
                 Editor.PostAlways(ref *data); // VierAIfied 1.5.0.2128: undo record
                 return 0;
@@ -217,6 +231,7 @@ public unsafe partial class PseudoMultilineInput
                 }
                 ByteCap.Apply(data); // VierAIfied 1.5.0.2125: typing/paste/IME stop at the line limit
                 Atomic.Apply(ref *data); // VierAIfied: auto-translate phrases act as one block
+                QS.Remember(data->CursorPos, data->SelectionStart, data->SelectionEnd); // VierAIfied 1.5.0.2141: caret and selection for Quick Symbols
                 SpellCursor = System.Text.Encoding.UTF8.GetCharCount(data->Buf, data->CursorPos); // VierAIfied
                 if(DoCursorLock)
                 {

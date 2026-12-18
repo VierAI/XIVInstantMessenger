@@ -17,6 +17,11 @@ internal class TabVierAI
         ImGuiComponents.HelpMarker("How fast the window becomes solid when you hover over or focus it. Higher is faster. The fade-out speed when the mouse leaves is under Style.");
 
         ImGui.Separator();
+        ImGuiEx.Text("Tabs");
+        ImGui.Checkbox("Alt+Left/Right switches tabs", ref C.VierAITabArrowKeys);
+        ImGuiComponents.HelpMarker("While a tabbed chat window is focused, Alt+Left selects the previous open tab and Alt+Right the next one, wrapping around. Works with horizontal and vertical tabs.");
+
+        ImGui.Separator();
         ImGuiEx.Text("Message selection");
         ImGui.Checkbox("Drag to select and copy messages", ref C.VierAIDragSelect);
         ImGuiComponents.HelpMarker("Ctrl+C or right-click > Copy selection. A plain click still opens links, and dragging empty space still moves the window.");

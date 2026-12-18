@@ -53,6 +53,7 @@ Files changed relative to upstream commit 93da4ef (the `upstream-pin` branch); t
 - Messenger/VierAIfied/AtomicPhrases.cs (added: auto-translate phrases in the input act as one block; same file as in the VierAI-fied Chat 2)
 - Messenger/VierAIfiedMigration.cs (added)
 - README.md (changed)
+- TODO.md (added)
 
 ## Shared settings files
 

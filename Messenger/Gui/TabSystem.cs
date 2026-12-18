@@ -10,6 +10,8 @@ internal class TabSystem : Window
     internal string Name = null;
     internal IEnumerable<ChatWindow> Windows => P.WindowSystemChat.Windows.Cast<ChatWindow>().Where(x => (Name == null && !C.TabWindows.Contains(x.OwningTab)) || x.OwningTab == Name);
     internal ChatWindow SelectedWindowforVerticalTabs = null;
+    private ChatWindow HorizontalSelected = null; // VierAIfied 1.5.0.2140: tab shown in the horizontal tab bar
+    private readonly List<(ChatWindow Window, float X)> HorizontalDrawn = []; // VierAIfied 1.5.0.2140: last frame's tab items with their screen X
 
     public TabSystem(string name) : base($"XIV Instant Messenger - {name ?? "Default Window"}", ImGuiWindowFlags.NoScrollbar | VierAIfied.FocusGuard.NoFocusOnAppear)
     {
@@ -86,6 +88,7 @@ internal class TabSystem : Window
             return;
         }
         VierAIfied.FocusGuard.SendBackIfAppearingWhileBusy();
+        var arrowStep = VierAIfied.TabArrowKeys.Poll(ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)); // VierAIfied 1.5.0.2140: Alt+Left/Right
         if(ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
         {
             Transparency = VierAIfied.TransFade.Step(Transparency, true, C.TransMin, C.TransMax, C.TransDeltaIn, C.TransDelta);
@@ -105,13 +108,34 @@ internal class TabSystem : Window
         {
             if(ImGui.BeginTabBar("##MessengerTabs", ImGuiTabBarFlags.FittingPolicyScroll | ImGuiTabBarFlags.Reorderable))
             {
+                ChatWindow arrowTarget = null; // VierAIfied 1.5.0.2140
+                if(arrowStep != 0)
+                {
+                    var openTabs = VierAIfied.TabArrowKeys.OpenTabs(this);
+                    var order = VierAIfied.TabArrowKeys.VisualOrder(HorizontalDrawn, openTabs); // on-screen order, after drag reordering
+                    var current = HorizontalSelected;
+                    if(current == null || !openTabs.Contains(current))
+                        current = HorizontalDrawn.Select(e => e.Window).LastOrDefault(w => openTabs.Contains(w));
+                    arrowTarget = VierAIfied.TabArrowKeys.Next(order, current, arrowStep);
+                    if(arrowTarget != null)
+                    {
+                        HorizontalSelected = arrowTarget; // take effect now, so a repeat next frame steps on from here
+                        arrowTarget.MessageHistory.SetFocusAtNextFrame(); // the new tab's page is drawn next frame
+                    }
+                }
+                HorizontalDrawn.Clear();
                 foreach(var w in Windows.ToArray())
                 {
                     var isOpen = w.IsOpen;
+                    var submitted = isOpen;
                     var flags = ImGuiTabItemFlags.None;
                     if(w.MessageHistory.ShouldSetFocus())
                     {
                         flags = ImGuiTabItemFlags.SetSelected;
+                    }
+                    if(arrowTarget != null && w == arrowTarget)
+                    {
+                        flags |= ImGuiTabItemFlags.SetSelected; // VierAIfied 1.5.0.2140
                     }
                     var titleColored = false;
                     if(w.Unread)
@@ -123,6 +147,8 @@ internal class TabSystem : Window
                     }
                     if(isOpen && ImGui.BeginTabItem(w.MessageHistory.HistoryPlayer.GetChannelName(!C.TabsNoWorld) + $"###{w.WindowName}", ref isOpen, flags))
                     {
+                        if(submitted) HorizontalDrawn.Add((w, ImGui.GetItemRectMin().X)); // VierAIfied 1.5.0.2140: tab item rect (before the page is drawn)
+                        if(arrowTarget == null || w == arrowTarget) HorizontalSelected = w; // VierAIfied 1.5.0.2140: on a switch frame the old tab is still drawn once; keep the target
                         Associate(w);
                         if(titleColored)
                         {
@@ -134,6 +160,7 @@ internal class TabSystem : Window
                     else
                     {
                         Associate(w);
+                        if(submitted) HorizontalDrawn.Add((w, ImGui.GetItemRectMin().X)); // VierAIfied 1.5.0.2140: tab item rect
                         if(ImGui.IsItemClicked())
                         {
                             w.MessageHistory.SetFocusAtNextFrame();
@@ -152,6 +179,16 @@ internal class TabSystem : Window
         else
         {
             ApplyVerticalTabAutoSelection();
+            if(arrowStep != 0) // VierAIfied 1.5.0.2140: Alt+Left/Right
+            {
+                var arrowTarget = VierAIfied.TabArrowKeys.Next(VierAIfied.TabArrowKeys.OpenTabs(this), SelectedWindowforVerticalTabs, arrowStep);
+                if(arrowTarget != null)
+                {
+                    SelectedWindowforVerticalTabs = arrowTarget;
+                    // Same as clicking a vertical tab: the input is drawn later in this frame, so focus it now.
+                    arrowTarget.MessageHistory.SetFocusThisFrame();
+                }
+            }
             if(ImGui.BeginTable("##MessengerVerticalTabsLayout", 2, ImGuiTableFlags.Resizable))
             {
                 float initialTabListColWidth = ImGui.GetContentRegionAvail().X * 0.2f;
@@ -268,6 +305,7 @@ internal class TabSystem : Window
 
     public override void PostDraw()
     {
+        VierAIfied.TabArrowKeys.RestoreArrows(); // VierAIfied 1.5.0.2140
         if(!C.FontNoTabs) P.FontManager.PopFont();
         if(IsTransparent) ImGui.PopStyleVar();
         if(IsTitleColored)

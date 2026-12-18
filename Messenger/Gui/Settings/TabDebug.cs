@@ -22,7 +22,7 @@ internal unsafe class TabDebug
     private int MWorld = 0;
     private string MMessage = "";
     private string PMLMessage = "";
-    private PseudoMultilineInput PseudoMultilineInput = new();
+    private PseudoMultilineInput PseudoMultilineInput = new() { QS = { Enabled = false } }; // VierAIfied 1.5.0.2141: debug box is not a Quick Symbols target
     internal void Draw()
     {
 

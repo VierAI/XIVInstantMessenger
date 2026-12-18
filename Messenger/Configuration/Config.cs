@@ -100,6 +100,7 @@ public class Config : IEzConfig
     public bool VierAIDragSelect = true; // VierAIfied: click-and-drag message selection with copy
     public bool VierAISpellCheck = true; // VierAIfied: spell checker in the message input
     public bool VierAISettingsTabSeen = false; // VierAIfied: first open of the settings window starts on the VierAI tab
+    public bool VierAITabArrowKeys = true; // VierAIfied 1.5.0.2140: Alt+Left/Right switches tabs in a tabbed window
 
     public int MessageLineSpacing = 0;
     public int MessageSpacing = 2;

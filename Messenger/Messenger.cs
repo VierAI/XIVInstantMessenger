@@ -78,6 +78,7 @@ public unsafe class Messenger : IDalamudPlugin
             Svc.Framework.Update += Tick;
             VierAIfiedShared.CopyKeyGuard.Init(Svc.KeyState); // VierAIfied: keep Ctrl+C on a selection from the game
             Svc.Framework.Update += VierAIfiedShared.CopyKeyGuard.OnUpdate;
+            VierAIfied.QuickSymbolsBridge.Init(); // VierAIfied 1.5.0.2141: Quick Symbols IPC
             TargetCommands = Svc.Data.GetExcelSheet<TextCommand>()
                 .Where(x => (x.Unknown0 == 2 && x.Unknown1 == 1 && x.Unknown2 == 2 && x.RowId != 401) || x.Command.ToString() == "/trade")
                 .SelectMulti(x => x.Command.ToString(), x => x.Alias.ToString(),
@@ -127,6 +128,7 @@ public unsafe class Messenger : IDalamudPlugin
         {
             foreach(var x in S.MessageProcessor.Chats)
             {
+                x.Value.ChatWindow.Input.ClearHistory(); // VierAIfied 1.5.0.2141: tabbed mode skips ChatWindow.OnClose
                 x.Value.ChatWindow.IsOpen = false;
             }
         }
@@ -154,6 +156,7 @@ public unsafe class Messenger : IDalamudPlugin
         Safe(() => GameFunctions.Dispose());
         Svc.Framework.Update -= Tick;
         Svc.Framework.Update -= VierAIfiedShared.CopyKeyGuard.OnUpdate;
+        Safe(() => VierAIfied.QuickSymbolsBridge.Dispose()); // VierAIfied 1.5.0.2141
         Safe(() => Logger.Dispose());
         Safe(() => PartyFunctions.Dispose());
         if(FontManager != null) Safe(() => FontManager.Dispose());
@@ -256,6 +259,7 @@ public unsafe class Messenger : IDalamudPlugin
         {
             foreach(var x in S.MessageProcessor.Chats.Values)
             {
+                x.ChatWindow.Input.ClearHistory(); // VierAIfied 1.5.0.2141: tabbed mode skips ChatWindow.OnClose
                 x.ChatWindow.IsOpen = false;
             }
             Notify.Success($"All chat windows have been closed");

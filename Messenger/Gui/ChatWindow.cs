@@ -111,7 +111,7 @@ public unsafe class ChatWindow : Window
     public override void OnClose()
     {
         KeepInCombat = false;
-        Input.ClearHistory(); // VierAIfied: per-tab input history ends with the tab
+        Input.ClearHistory(); // VierAIfied: per-tab input history and Quick Symbols target end with the tab
         if(S.MessageProcessor.Chats.All(x => !x.Value.ChatWindow.IsOpen))
         {
             //Notify.Info("Cascading has been reset");
@@ -406,6 +406,7 @@ public unsafe class ChatWindow : Window
             var cur = ImGui.GetCursorPosY();
             Input.ByteCap.Cap = C.SplitterEnable ? -1 : Utils.GetLength(tellTarget, "").max; // VierAIfied 1.5.0.2125: same cap as the bar and the Enter check
             Input.Draw();
+            if(Input.QS.TakeWindowFocus()) MessageHistory.SetFocusThisFrame(); // VierAIfied 1.5.0.2141: a Quick Symbols pick gives the input focus back
             // VierAIfied 1.5.0.2126: focus, a keystroke or Enter in the input jumps the history to the newest message
             // (all input modes, independent of "Keep history scrolled down when typing reply").
             if(Input.ScrollJump.Take() | Input.EnterWasPressed()) MessageHistory.JumpToLatest();
@@ -455,6 +456,7 @@ public unsafe class ChatWindow : Window
             ImGui.SameLine(0, 0);
             var icur1 = ImGui.GetCursorPos();
             ImGui.Dummy(Vector2.Zero);
+            VierAIfied.QuickSymbolsButton.Draw(Input.QS); // VierAIfied 1.5.0.2142: Quick Symbols picker button
 
             if(C.EnableEmoji && C.EnableEmojiPicker)
             {
