@@ -224,15 +224,24 @@ internal class TabSystem : Window
                             ImGui.TableNextColumn();
 
 
-                            var size = ImGuiHelpers.GetButtonSize(FontAwesomeIcon.Times.ToIconString());
+                            // VierAIfied 1.5.0.2143: measure the X glyph with IconFont and vertically center
+                            // the hit target and visible badge inside the Selectable row.
+                            var style = ImGui.GetStyle();
+                            var rowHeight = ImGui.GetTextLineHeight();
+                            var closeIcon = FontAwesomeIcon.Times.ToIconString();
+                            ImGui.PushFont(UiBuilder.IconFont);
+                            var iconSize = ImGui.CalcTextSize(closeIcon);
+                            ImGui.PopFont();
+                            var buttonSize = new Vector2(iconSize.X + style.FramePadding.X * 2f, iconSize.Y);
                             var storeCurPos = ImGui.GetCursorPos();
-                            ImGui.SetCursorPosX(ImGui.GetContentRegionAvail().X - size.X + ImGui.GetStyle().CellPadding.X);
+                            var buttonCurPos = new Vector2(
+                                MathF.Round(storeCurPos.X + ImGui.GetContentRegionAvail().X - buttonSize.X),
+                                MathF.Round(storeCurPos.Y + (rowHeight - buttonSize.Y) * 0.5f));
                             var transparent = !HoveredChannels.Contains(w.MessageHistory.HistoryPlayer);
                             var hovered = false;
-                            var buttonCurPos = ImGui.GetCursorPos();
-                            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 0f);
+                            ImGui.SetCursorPos(buttonCurPos);
                             var closedTab = false;
-                            if(ImGuiEx.SmallIconButton(FontAwesomeIcon.Times))
+                            if(ImGui.InvisibleButton("##CloseTab", buttonSize))
                             {
                                 closedTab = true;
                                 w.Input.ClearHistory(); // VierAIfied
@@ -242,7 +251,8 @@ internal class TabSystem : Window
                                     SelectedWindowforVerticalTabs = null;
                                 }
                             }
-                            ImGui.PopStyleVar();
+                            var hitMin = ImGui.GetItemRectMin();
+                            var hitMax = ImGui.GetItemRectMax();
                             if(ImGui.IsItemHovered()) hovered = true;
                             ImGui.SameLine(0, 0);
                             ImGui.SetCursorPos(storeCurPos);
@@ -260,17 +270,15 @@ internal class TabSystem : Window
                             if(ImGui.IsItemHovered()) hovered = true;
                             if(!transparent)
                             {
-                                ImGui.SameLine(0, 0);
-                                var curPos = ImGui.GetCursorPos();
-                                ImGui.SetCursorPos(buttonCurPos);
-                                ImGui.PushStyleColor(ImGuiCol.Text, ImGuiColors.DalamudRed);
-                                var col = ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg];
-                                ImGui.PushStyleColor(ImGuiCol.Button, col);
-                                ImGui.PushStyleColor(ImGuiCol.ButtonActive, col);
-                                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, col);
-                                ImGuiEx.SmallIconButton(FontAwesomeIcon.Times);
-                                ImGui.PopStyleColor(4);
-                                ImGui.SetCursorPos(curPos);
+                                var dl = ImGui.GetWindowDrawList();
+                                var col = style.Colors[(int)ImGuiCol.WindowBg];
+                                dl.AddRectFilled(hitMin, hitMax, ImGui.GetColorU32(col), style.FrameRounding);
+                                var textPos = new Vector2(
+                                    MathF.Round(hitMin.X + (hitMax.X - hitMin.X - iconSize.X) * 0.5f),
+                                    MathF.Round(hitMin.Y + (hitMax.Y - hitMin.Y - iconSize.Y) * 0.5f));
+                                ImGui.PushFont(UiBuilder.IconFont);
+                                dl.AddText(textPos, ImGui.GetColorU32(ImGuiColors.DalamudRed), closeIcon);
+                                ImGui.PopFont();
                             }
                             if(hovered)
                             {
